@@ -162,12 +162,12 @@ export default function Dashboard() {
           </small>
 
           {/* MFA enabled indicator */}
-          {user.mfaEnabled === true && (
-            <div style={{ marginTop: "8px" }}>
-              <small style={{ color: "#16a34a" }}>
-                🔒 MFA Enabled
-              </small>
-            </div>
+          {user.role === "admin" ? (
+            <div className="security-status">MFA enabled</div>
+          ) : user.mfaEnabled === true ? (
+            <div className="security-status">MFA enabled</div>
+          ) : (
+            <div className="security-status off">MFA not enabled</div>
           )}
         </div>
 
@@ -230,7 +230,8 @@ export default function Dashboard() {
 
         <form onSubmit={createTicket}>
           <input
-            placeholder="Title"
+            aria-label="Ticket title"
+            placeholder="Short title for your issue"
             value={form.title}
             onChange={(e) =>
               setForm({
@@ -241,7 +242,8 @@ export default function Dashboard() {
           />
 
           <textarea
-            placeholder="Describe the issue"
+            aria-label="Ticket description"
+            placeholder="Describe what happened and any steps to reproduce it"
             rows={3}
             value={form.description}
             onChange={(e) =>
@@ -298,13 +300,15 @@ export default function Dashboard() {
       {/* Search and filter toolbar */}
       <div className="card toolbar">
         <input
-          placeholder="🔍 Search tickets..."
+          aria-label="Search tickets"
+          placeholder="Search tickets..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{ margin: 0 }}
         />
 
         <select
+          aria-label="Filter tickets by status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           style={{ margin: 0 }}
@@ -316,6 +320,7 @@ export default function Dashboard() {
         </select>
 
         <select
+          aria-label="Sort tickets"
           value={sort}
           onChange={(e) => setSort(e.target.value)}
           style={{ margin: 0 }}

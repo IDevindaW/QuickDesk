@@ -1,21 +1,18 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = useState("light");
-
   useEffect(() => {
     let saved = "light";
     try {
       saved = localStorage.getItem("theme") || "light";
     } catch {}
-    setTheme(saved);
     document.documentElement.dataset.theme = saved;
   }, []);
 
   function toggle() {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
+    const current = document.documentElement.dataset.theme || "light";
+    const next = current === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem("theme", next);
@@ -23,8 +20,6 @@ export default function ThemeToggle() {
   }
 
   return (
-    <button className="theme-toggle" onClick={toggle} aria-label="Toggle dark mode">
-      {theme === "light" ? "🌙" : "☀️"}
-    </button>
+    <button className="theme-toggle" onClick={toggle} aria-label="Toggle color theme" />
   );
 }

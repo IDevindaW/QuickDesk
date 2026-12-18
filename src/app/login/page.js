@@ -106,17 +106,21 @@ export default function Login() {
   }
 
   return (
-    <div className="card">
+    <div className="card auth-panel">
       <h1>
         {enrollmentRequired ? "Administrator MFA Enrollment" :
           mfaRequired ? "Two-Factor Authentication" : "QuickDesk Login"}
       </h1>
+      {!mfaRequired && !enrollmentRequired && (
+        <p className="auth-intro">Sign in to view and manage your support tickets.</p>
+      )}
 
       <form onSubmit={handleSubmit}>
         {!mfaRequired && !enrollmentRequired && (
           <>
+            <label className="field-label" htmlFor="login-email">Email address</label>
             <input
-              placeholder="Email"
+              id="login-email"
               type="email"
               autoComplete="email"
               required
@@ -130,8 +134,9 @@ export default function Login() {
               }
             />
 
+            <label className="field-label" htmlFor="login-password">Password</label>
             <input
-              placeholder="Password"
+              id="login-password"
               type="password"
               autoComplete="current-password"
               required
@@ -149,9 +154,10 @@ export default function Login() {
         {enrollmentRequired && (
           <>
             <p>Enter the one-time enrollment code supplied privately by your authorized project owner.</p>
+            <label className="field-label" htmlFor="admin-enrollment-code">Administrator enrollment code</label>
             <input
               type="password"
-              placeholder="Administrator enrollment code"
+              id="admin-enrollment-code"
               aria-label="Administrator enrollment code"
               autoComplete="off"
               pattern="[a-fA-F0-9]{32}"
@@ -172,8 +178,9 @@ export default function Login() {
                   authenticator app.
                 </p>
 
+                <label className="field-label" htmlFor="login-mfa-code">Authentication code</label>
                 <input
-                  placeholder="Authentication code"
+                  id="login-mfa-code"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -190,8 +197,9 @@ export default function Login() {
               <>
                 <p>Enter one of your recovery codes.</p>
 
+                <label className="field-label" htmlFor="login-recovery-code">Recovery code</label>
                 <input
-                  placeholder="Recovery code"
+                  id="login-recovery-code"
                   type="text"
                   autoComplete="off"
                   maxLength={32}
@@ -222,7 +230,7 @@ export default function Login() {
           </>
         )}
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
 
         <button type="submit" disabled={loading}>
           {loading

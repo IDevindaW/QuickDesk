@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 
 export default function MFASetup() {
   const router = useRouter();
@@ -100,8 +101,9 @@ export default function MFASetup() {
   }
 
   return (
-    <div className="card">
+    <div className="card auth-panel">
       <h1>Set Up Multi-Factor Authentication</h1>
+      <p className="auth-intro">Add an authenticator app as a second step when you sign in.</p>
 
       {error && (
         <p className="error" role="alert">{error}</p>
@@ -115,10 +117,10 @@ export default function MFASetup() {
             Enter your current password to enable MFA.
           </p>
 
+          <label className="field-label" htmlFor="mfa-current-password">Current password</label>
           <input
             type="password"
-            placeholder="Current password"
-            aria-label="Current password"
+            id="mfa-current-password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -139,19 +141,20 @@ export default function MFASetup() {
             Open your authenticator app and scan this QR code.
           </p>
 
-          <img
+          <Image
             src={qrCode}
             alt="MFA setup QR code"
             width={200}
             height={200}
+            unoptimized
           />
 
           <p>Enter the six-digit verification code.</p>
 
+          <label className="field-label" htmlFor="mfa-confirm-code">Six-digit verification code</label>
           <input
             type="text"
-            placeholder="000000"
-            aria-label="Six-digit verification code"
+            id="mfa-confirm-code"
             inputMode="numeric"
             autoComplete="one-time-code"
             pattern="[0-9]{6}"
@@ -189,15 +192,7 @@ export default function MFASetup() {
             Each code can only be used once.
           </p>
 
-          <div
-            style={{
-              background: "#f3f4f6",
-              color: "#111827",
-              padding: "15px",
-              borderRadius: "8px",
-              fontFamily: "monospace",
-            }}
-          >
+          <div className="recovery-list" aria-label="Single-use recovery codes">
             {recoveryCodes.map((item, index) => (
               <p key={index}>{item}</p>
             ))}

@@ -3,12 +3,17 @@ import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { validatePassword } from "@/lib/passwordPolicy";
+import { hasAllowedOrigin, authResponse } from "@/lib/auth";
 
 const registrationMessage =
   "Registration request processed. You may proceed to login.";
 
 export async function POST(request) {
   try {
+    if (!hasAllowedOrigin(request)) {
+      return authResponse({ error: "Request not allowed." }, 403);
+    }
+
     const body = await request.json().catch(() => null);
 
    if (

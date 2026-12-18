@@ -49,12 +49,14 @@ export default function Register() {
   }
 
   return (
-    <div className="card">
+    <div className="card auth-panel">
       <h1>Register</h1>
+      <p className="auth-intro">Create an account to submit and track IT support requests.</p>
 
       <form onSubmit={handleSubmit}>
+        <label className="field-label" htmlFor="register-name">Name</label>
         <input
-          placeholder="Name"
+          id="register-name"
           autoComplete="name"
           required
           value={form.name}
@@ -63,8 +65,9 @@ export default function Register() {
           }
         />
 
+        <label className="field-label" htmlFor="register-email">Email address</label>
         <input
-          placeholder="Email"
+          id="register-email"
           type="email"
           autoComplete="email"
           required
@@ -74,8 +77,9 @@ export default function Register() {
           }
         />
 
+        <label className="field-label" htmlFor="register-password">Password</label>
         <input
-          placeholder="Password"
+          id="register-password"
           type="password"
           autoComplete="new-password"
           required
@@ -87,17 +91,17 @@ export default function Register() {
           }
         />
 
-        <small>
+        <small className="form-hint">
           Password must contain 10–64 characters,
           including uppercase letters, lowercase
           letters and numbers. Avoid common passwords
           and passwords containing your name or email.
         </small>
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
 
         {message && (
-          <p role="status">{message}</p>
+          <p className="success" role="status">{message}</p>
         )}
 
         <button type="submit" disabled={loading}>
