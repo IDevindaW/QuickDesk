@@ -5,6 +5,14 @@ import { useRouter } from "next/navigation";
 const CATEGORIES = ["hardware", "software", "network", "account", "other"];
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 };
 
+function getCsrfToken() {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie
+    .split("; ")
+    .find((row) => row.startsWith("csrf_token="));
+  return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : "";
+}
+
 export default function Dashboard() {
   const router = useRouter();
   const [user, setUser] = useState(null);
@@ -42,7 +50,10 @@ export default function Dashboard() {
     setError("");
     const res = await fetch("/api/tickets", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": getCsrfToken(),
+      },
       body: JSON.stringify(form),
     });
     const data = await res.json();
@@ -54,7 +65,10 @@ export default function Dashboard() {
   async function updateStatus(id, status) {
     await fetch(`/api/tickets/${id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": getCsrfToken(),
+      },
       body: JSON.stringify({ status }),
     });
     loadTickets();
@@ -62,12 +76,18 @@ export default function Dashboard() {
 
   async function deleteTicket(id) {
     if (!confirm("Delete this ticket permanently?")) return;
-    await fetch(`/api/tickets/${id}`, { method: "DELETE" });
+    await fetch(`/api/tickets/${id}`, {
+      method: "DELETE",
+      headers: { "X-CSRF-Token": getCsrfToken() },
+    });
     loadTickets();
   }
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: { "X-CSRF-Token": getCsrfToken() },
+    });
     router.push("/login");
   }
 
