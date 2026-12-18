@@ -1,48 +1,62 @@
-
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { randomUUID } from "node:crypto";
+import { connectDB } from "@/lib/db";
+import User from "@/models/User";
+
+const SESSION_COOKIE = "token";
+const ENROLLMENT_COOKIE = "mfa_enrollment";
 
 function getSecret() {
   const value = process.env.JWT_SECRET;
-
   if (!value || new TextEncoder().encode(value).length < 32) {
     throw new Error("JWT secret is missing or too short.");
   }
-
   return new TextEncoder().encode(value);
 }
 
-export async function createToken(payload) {
+async function sign(payload, expiresIn) {
   return new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("2h")
+    .setJti(randomUUID())
+    .setExpirationTime(expiresIn)
     .sign(getSecret());
 }
 
-export async function getSession() {
-  const store = await cookies();
-  const token = store.get("token")?.value;
+export async function createToken({ id, name, role, mfaVerified }) {
+  return sign({
+    id, name, role,
+    purpose: "session",
+    mfaVerified: mfaVerified === true,
+  }, "2h");
+}
 
-  if (!token) return null;
+export async function createEnrollmentToken(id, enrollmentId) {
+  return sign({
+    id,
+    enrollmentId,
+    purpose: "admin-mfa-enrollment",
+  }, "10m");
+}
 
+async function readToken(cookieName, purpose) {
   try {
-    const { payload } = await jwtVerify(
-      token,
-      getSecret(),
-      {
-        algorithms: ["HS256"],
-        requiredClaims: ["exp"],
-      }
-    );
+    const store = await cookies();
+    const token = store.get(cookieName)?.value;
+    if (!token) return null;
+
+    const { payload } = await jwtVerify(token, getSecret(), {
+      algorithms: ["HS256"],
+      requiredClaims: ["exp", "iat", "jti"],
+    });
 
     if (
+      payload.purpose !== purpose ||
       typeof payload.id !== "string" ||
-      typeof payload.name !== "string" ||
-      !["user", "admin"].includes(payload.role)
-    ) {
-      return null;
-    }
+      !/^[a-f0-9]{24}$/i.test(payload.id) ||
+      typeof payload.jti !== "string"
+    ) return null;
 
     return payload;
   } catch {
@@ -50,19 +64,81 @@ export async function getSession() {
   }
 }
 
+// Only fully authenticated sessions can access existing protected APIs.
+export async function getSession() {
+  const payload = await readToken(SESSION_COOKIE, "session");
+  if (!payload) return null;
+
+  await connectDB();
+  const user = await User.findById(payload.id)
+    .select("name role mfaEnabled").lean();
+
+  if (
+    !user ||
+    !["user", "admin"].includes(user.role) ||
+    payload.role !== user.role ||
+    (user.role === "admin" && user.mfaEnabled !== true) ||
+    payload.mfaVerified !== (user.mfaEnabled === true)
+  ) return null;
+
+  return { ...payload, name: user.name, role: user.role };
+}
+
+// This helper is ONLY for MFA setup/confirmation, never ticket APIs.
+export async function getMFASetupSession() {
+  const normal = await getSession();
+  if (normal) return normal;
+
+  const payload = await readToken(
+    ENROLLMENT_COOKIE, "admin-mfa-enrollment"
+  );
+  if (!payload || typeof payload.enrollmentId !== "string") return null;
+
+  await connectDB();
+  const user = await User.findOne({
+    _id: payload.id,
+    role: "admin",
+    mfaEnabled: { $ne: true },
+    adminEnrollmentId: payload.enrollmentId,
+    adminEnrollmentExpiresAt: { $gt: new Date() },
+  }).select("_id").lean();
+
+  return user ? payload : null;
+}
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+};
+
 export async function setSessionCookie(token) {
   const store = await cookies();
+  store.delete(ENROLLMENT_COOKIE);
+  store.set(SESSION_COOKIE, token, { ...cookieOptions, maxAge: 7200 });
+}
 
-  store.set("token", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 2,
-  });
+export async function setEnrollmentCookie(token) {
+  const store = await cookies();
+  store.delete(SESSION_COOKIE);
+  store.set(ENROLLMENT_COOKIE, token, { ...cookieOptions, maxAge: 600 });
 }
 
 export async function clearSessionCookie() {
   const store = await cookies();
-  store.delete("token");
+  store.delete(SESSION_COOKIE);
+  store.delete(ENROLLMENT_COOKIE);
+}
+
+export function hasAllowedOrigin(request) {
+  const origin = request.headers.get("origin");
+  return Boolean(origin && process.env.APP_ORIGIN && origin === process.env.APP_ORIGIN);
+}
+
+export function authResponse(body, status = 200) {
+  return Response.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
 }
