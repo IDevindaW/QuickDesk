@@ -4,8 +4,8 @@ import {
   requireAuth,
 } from "@/lib/requestProtection";
 
-export async function GET() {
-  const { session, errorResponse } = await requireAuth();
+export async function GET(request) {
+  const { session, errorResponse } = await requireAuth(request);
   if (errorResponse) return errorResponse;
 
   await ensureCsrfCookie();

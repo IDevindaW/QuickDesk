@@ -71,9 +71,39 @@ export function getExpectedOrigin(request) {
   return request.nextUrl?.origin || "";
 }
 
+function sanitizeLogValue(value, maxLen = 120) {
+  if (typeof value !== "string") return undefined;
+  return value.replace(/[\r\n\t\x00-\x1f\x7f]/g, " ").slice(0, maxLen);
+}
+
+export function logAccessDenied(
+  request,
+  { status, reason, userId, role, resourceId } = {}
+) {
+  const rawIp =
+    request?.headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request?.headers?.get("x-real-ip") ||
+    undefined;
+
+  const entry = {
+    timestamp: new Date().toISOString(),
+    event: "ACCESS_DENIED",
+    status,
+    reason: sanitizeLogValue(reason, 64),
+    method: sanitizeLogValue(request?.method, 16),
+    path: sanitizeLogValue(request?.nextUrl?.pathname, 160),
+    userId: sanitizeLogValue(userId, 64),
+    role: sanitizeLogValue(role, 24),
+    resourceId: sanitizeLogValue(resourceId, 64),
+    ip: sanitizeLogValue(rawIp, 64),
+  };
+  console.warn(JSON.stringify(entry));
+}
+
 export function verifySameOrigin(request) {
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+    logAccessDenied(request, { status: 403, reason: "cross_site_fetch_metadata" });
     return noStoreJson({ error: "Cross-site request blocked" }, { status: 403 });
   }
 
@@ -81,6 +111,7 @@ export function verifySameOrigin(request) {
   const origin = request.headers.get("origin");
   if (origin) {
     if (origin !== expectedOrigin) {
+      logAccessDenied(request, { status: 403, reason: "origin_mismatch" });
       return noStoreJson({ error: "Cross-origin request blocked" }, { status: 403 });
     }
     return null;
@@ -90,9 +121,11 @@ export function verifySameOrigin(request) {
   if (referer) {
     try {
       if (new URL(referer).origin !== expectedOrigin) {
+        logAccessDenied(request, { status: 403, reason: "referer_mismatch" });
         return noStoreJson({ error: "Cross-origin referer blocked" }, { status: 403 });
       }
     } catch {
+      logAccessDenied(request, { status: 403, reason: "invalid_referer" });
       return noStoreJson({ error: "Invalid referer header" }, { status: 403 });
     }
   }
@@ -106,6 +139,7 @@ export async function verifyCsrfToken(request) {
   const headerToken = request.headers.get(CSRF_HEADER_NAME);
 
   if (!timingSafeEqualStr(cookieToken, headerToken)) {
+    logAccessDenied(request, { status: 403, reason: "csrf_token_mismatch" });
     return noStoreJson({ error: "Invalid or missing CSRF token" }, { status: 403 });
   }
   return null;
@@ -145,16 +179,23 @@ export async function parseJsonBody(request) {
   }
 }
 
-export async function requireAuth() {
+export async function requireAuth(request) {
   const session = await getSession();
   if (!session) {
+    logAccessDenied(request, { status: 401, reason: "unauthenticated" });
     return { errorResponse: noStoreJson({ error: "Unauthorized" }, { status: 401 }) };
   }
   return { session };
 }
 
-export function requireRole(session, allowedRoles) {
+export function requireRole(session, allowedRoles, request) {
   if (!session || !allowedRoles.includes(session.role)) {
+    logAccessDenied(request, {
+      status: 403,
+      reason: "insufficient_role",
+      userId: session?.id,
+      role: session?.role,
+    });
     return noStoreJson({ error: "Forbidden" }, { status: 403 });
   }
   return null;

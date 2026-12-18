@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, getSessionCookieOptions, verifyToken } from "@/lib/auth";
-import { verifySameOrigin } from "@/lib/requestProtection";
+import { logAccessDenied, verifySameOrigin } from "@/lib/requestProtection";
 
 function withNoStore(response) {
   response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
@@ -31,6 +31,11 @@ export async function proxy(request) {
   const session = await verifyToken(rawToken);
 
   if (!session) {
+    logAccessDenied(request, {
+      status: isProtectedApi ? 401 : 307,
+      reason: rawToken ? "invalid_or_expired_session" : "missing_session",
+    });
+
     if (isProtectedApi) {
       return withNoStore(
         NextResponse.json({ error: "Unauthorized" }, { status: 401 })

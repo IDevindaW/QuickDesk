@@ -10,8 +10,8 @@ import {
 const ALLOWED_PRIORITIES = new Set(["low", "medium", "high"]);
 const ALLOWED_CATEGORIES = new Set(["hardware", "software", "network", "account", "other"]);
 
-export async function GET() {
-  const { session, errorResponse } = await requireAuth();
+export async function GET(request) {
+  const { session, errorResponse } = await requireAuth(request);
   if (errorResponse) return errorResponse;
 
   await connectDB();
@@ -27,7 +27,7 @@ export async function POST(request) {
   });
   if (guardError) return guardError;
 
-  const { session, errorResponse: authError } = await requireAuth();
+  const { session, errorResponse: authError } = await requireAuth(request);
   if (authError) return authError;
 
   const { body, errorResponse: bodyError } = await parseJsonBody(request);

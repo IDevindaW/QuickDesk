@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import Ticket from "@/models/Ticket";
 import {
+  logAccessDenied,
   noStoreJson,
   parseJsonBody,
   protectMutationRequest,
@@ -19,7 +20,7 @@ function validateTicketId(id) {
 }
 
 export async function GET(request, { params }) {
-  const { session, errorResponse } = await requireAuth();
+  const { session, errorResponse } = await requireAuth(request);
   if (errorResponse) return errorResponse;
 
   const { id } = await params;
@@ -31,6 +32,13 @@ export async function GET(request, { params }) {
   if (!ticket) return noStoreJson({ error: "Not found" }, { status: 404 });
 
   if (session.role !== "admin" && ticket.createdBy.toString() !== session.id) {
+    logAccessDenied(request, {
+      status: 403,
+      reason: "idor_ownership_mismatch",
+      userId: session.id,
+      role: session.role,
+      resourceId: id,
+    });
     return noStoreJson({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -44,10 +52,10 @@ export async function PATCH(request, { params }) {
   });
   if (guardError) return guardError;
 
-  const { session, errorResponse: authError } = await requireAuth();
+  const { session, errorResponse: authError } = await requireAuth(request);
   if (authError) return authError;
 
-  const roleError = requireRole(session, ["admin"]);
+  const roleError = requireRole(session, ["admin"], request);
   if (roleError) return roleError;
 
   const { id } = await params;
@@ -79,10 +87,10 @@ export async function DELETE(request, { params }) {
   });
   if (guardError) return guardError;
 
-  const { session, errorResponse: authError } = await requireAuth();
+  const { session, errorResponse: authError } = await requireAuth(request);
   if (authError) return authError;
 
-  const roleError = requireRole(session, ["admin"]);
+  const roleError = requireRole(session, ["admin"], request);
   if (roleError) return roleError;
 
   const { id } = await params;
