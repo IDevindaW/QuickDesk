@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import {
   getMFASetupSession, hasAllowedOrigin, authResponse, clearSessionCookie,
@@ -68,16 +69,16 @@ export async function POST(request) {
 
     const filter = {
       _id: user._id,
-      mfaEnabled: { $ne: true },
+      mfaEnabled: mongoose.trusted({ $ne: true }),
       mfaPendingSecret: user.mfaPendingSecret,
       mfaPendingSessionId: session.jti,
-      mfaPendingExpiresAt: { $gt: new Date() },
+      mfaPendingExpiresAt: mongoose.trusted({ $gt: new Date() }),
     };
     if (session.purpose === "admin-mfa-enrollment") {
       Object.assign(filter, {
         role: "admin",
         adminEnrollmentId: session.enrollmentId,
-        adminEnrollmentExpiresAt: { $gt: new Date() },
+        adminEnrollmentExpiresAt: mongoose.trusted({ $gt: new Date() }),
       });
     } else {
       filter.role = "user";

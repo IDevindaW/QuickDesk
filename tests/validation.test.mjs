@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import mongoose from "mongoose";
 import {
   validateLoginInput,
   validateRegisterInput,
@@ -7,7 +8,9 @@ import {
   validateMfaConfirmInput,
   validateCreateTicketInput,
   validateUpdateTicketInput,
+  validateTicketQuery,
   isJsonContentType,
+  hasUnsafeKeys,
   USER_NAME_MAX_LENGTH,
   EMAIL_MAX_LENGTH,
   TICKET_PRIORITIES,
@@ -214,4 +217,56 @@ test("IV-04: priority, category, and status accept only exact approved values an
     assert.equal(res.ok, false);
     assert.equal(res.status, 400);
   }
+});
+
+test("IV-05: rejects NoSQL operator objects, unsafe keys, and ?status[$ne]=x query params", () => {
+  const loginInjection = validateLoginInput({ email: { $ne: "" }, password: { $ne: "" } });
+  assert.equal(loginInjection.ok, false);
+  assert.equal(loginInjection.status, 400);
+
+  const registerInjection = validateRegisterInput({
+    name: { $gt: "" },
+    email: { $ne: "" },
+    password: "HarborTrail279",
+  });
+  assert.equal(registerInjection.ok, false);
+  assert.equal(registerInjection.status, 400);
+
+  const ticketInjection = validateCreateTicketInput({
+    title: { $gt: "" },
+    description: "Valid desc",
+  });
+  assert.equal(ticketInjection.ok, false);
+  assert.equal(ticketInjection.status, 400);
+
+  const protoPayload = JSON.parse('{"email":"a@b.com","password":"x","__proto__":{"role":"admin"}}');
+  assert.equal(hasUnsafeKeys(protoPayload), true);
+  assert.equal(validateLoginInput(protoPayload).ok, false);
+
+  const queryOp = validateTicketQuery(new URLSearchParams("status[$ne]=x"));
+  assert.equal(queryOp.ok, false);
+  assert.equal(queryOp.status, 400);
+
+  const dollarQuery = validateTicketQuery(new URLSearchParams("$where=1"));
+  assert.equal(dollarQuery.ok, false);
+  assert.equal(dollarQuery.status, 400);
+});
+
+test("IV-05: mongoose.trusted preserves legitimate MFA/rate-limit filters when sanitizeFilter is active", () => {
+  const now = new Date();
+  const filter = {
+    mfaEnabled: mongoose.trusted({ $ne: true }),
+    adminEnrollmentExpiresAt: mongoose.trusted({ $gt: now }),
+    $or: [
+      { mfaAttemptWindowUntil: null },
+      { mfaAttemptWindowUntil: mongoose.trusted({ $lte: now }) },
+    ],
+  };
+  mongoose.sanitizeFilter(filter);
+  assert.equal(filter.mfaEnabled.$ne, true);
+  assert.equal(filter.mfaEnabled.$eq, undefined);
+  assert.equal(filter.adminEnrollmentExpiresAt.$gt, now);
+  assert.equal(filter.adminEnrollmentExpiresAt.$eq, undefined);
+  assert.equal(filter.$or[1].mfaAttemptWindowUntil.$lte, now);
+  assert.equal(filter.$or[1].mfaAttemptWindowUntil.$eq, undefined);
 });

@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import User from "@/models/User";
 
 // Reserve one verification attempt per account in a five-minute window.
@@ -10,7 +11,7 @@ export async function reserveMFAAttempt(userId) {
       _id: userId,
       $or: [
         { mfaAttemptWindowUntil: null },
-        { mfaAttemptWindowUntil: { $lte: now } },
+        { mfaAttemptWindowUntil: mongoose.trusted({ $lte: now }) },
       ],
     },
     { $set: {
@@ -22,8 +23,8 @@ export async function reserveMFAAttempt(userId) {
   const result = await User.updateOne(
     {
       _id: userId,
-      mfaAttemptWindowUntil: { $gt: now },
-      mfaAttemptCount: { $lt: 5 },
+      mfaAttemptWindowUntil: mongoose.trusted({ $gt: now }),
+      mfaAttemptCount: mongoose.trusted({ $lt: 5 }),
     },
     { $inc: { mfaAttemptCount: 1 } }
   );

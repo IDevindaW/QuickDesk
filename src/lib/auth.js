@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { randomUUID } from "node:crypto";
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 
@@ -78,9 +79,9 @@ export async function getMFASetupSession() {
   const user = await User.findOne({
     _id: payload.id,
     role: "admin",
-    mfaEnabled: { $ne: true },
+    mfaEnabled: mongoose.trusted({ $ne: true }),
     adminEnrollmentId: payload.enrollmentId,
-    adminEnrollmentExpiresAt: { $gt: new Date() },
+    adminEnrollmentExpiresAt: mongoose.trusted({ $gt: new Date() }),
   }).select("_id").lean();
   return user ? payload : null;
 }

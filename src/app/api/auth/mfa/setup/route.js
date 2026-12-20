@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { getMFASetupSession, hasAllowedOrigin, authResponse } from "@/lib/auth";
 import User from "@/models/User";
@@ -42,13 +43,13 @@ export async function POST(request) {
     const filter = {
       _id: user._id,
       password: user.password,
-      mfaEnabled: { $ne: true },
+      mfaEnabled: mongoose.trusted({ $ne: true }),
     };
     if (session.purpose === "admin-mfa-enrollment") {
       Object.assign(filter, {
         role: "admin",
         adminEnrollmentId: session.enrollmentId,
-        adminEnrollmentExpiresAt: { $gt: new Date() },
+        adminEnrollmentExpiresAt: mongoose.trusted({ $gt: new Date() }),
       });
     } else {
       filter.role = "user";
