@@ -1,0 +1,37 @@
+name: SonarQube Scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      sonar_organization:
+        description: "SonarCloud organization key (e.g., idevindaw)"
+        required: true
+        default: "idevindaw"
+        type: string
+      sonar_project_key:
+        description: "SonarCloud project key (e.g., IDevindaW_QuickDesk)"
+        required: true
+        default: "IDevindaW_QuickDesk"
+        type: string
+
+jobs:
+  sonarqube:
+    name: SonarQube Cloud Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v7
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ inputs.sonar_organization }}
+            -Dsonar.projectKey=${{ inputs.sonar_project_key }}
+            -Dsonar.sources=.
+            -Dsonar.exclusions=node_modules/**,.next/**

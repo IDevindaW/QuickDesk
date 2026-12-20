@@ -51,8 +51,28 @@ export function isPlainObject(value) {
   return proto === Object.prototype || proto === null;
 }
 
+const UNSAFE_PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export function hasUnsafeKeys(value) {
+  if (Array.isArray(value)) {
+    return value.some((item) => hasUnsafeKeys(item));
+  }
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (key.startsWith("$") || key.includes(".") || UNSAFE_PROTO_KEYS.has(key)) {
+      return true;
+    }
+    if (hasUnsafeKeys(value[key])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function validateLoginInput(body) {
-  if (!isPlainObject(body)) {
+  if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid login details." };
   }
 
@@ -113,7 +133,7 @@ export function validateLoginInput(body) {
 }
 
 export function validateRegisterInput(body) {
-  if (!isPlainObject(body)) {
+  if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid registration details." };
   }
 
@@ -156,7 +176,7 @@ export function validateRegisterInput(body) {
 }
 
 export function validateMfaSetupInput(body) {
-  if (!isPlainObject(body)) {
+  if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid credentials." };
   }
 
@@ -173,7 +193,7 @@ export function validateMfaSetupInput(body) {
 }
 
 export function validateMfaConfirmInput(body) {
-  if (!isPlainObject(body)) {
+  if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Enter a valid six-digit code." };
   }
 
@@ -186,7 +206,7 @@ export function validateMfaConfirmInput(body) {
 }
 
 export function validateCreateTicketInput(body) {
-  if (!isPlainObject(body)) {
+  if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid JSON payload" };
   }
 
@@ -248,7 +268,7 @@ export function validateCreateTicketInput(body) {
 }
 
 export function validateUpdateTicketInput(body) {
-  if (!isPlainObject(body)) {
+  if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid JSON payload" };
   }
 
@@ -268,7 +288,24 @@ export function validateTicketId(id, isMongooseId) {
 }
 
 export function validateTicketQuery(searchParams) {
-  void searchParams;
+  if (!searchParams) {
+    return { ok: true, data: {} };
+  }
+  const keys =
+    typeof searchParams.keys === "function"
+      ? Array.from(searchParams.keys())
+      : Object.keys(searchParams);
+  for (const key of keys) {
+    if (
+      key.includes("$") ||
+      key.includes("[") ||
+      key.includes("]") ||
+      key.includes(".") ||
+      UNSAFE_PROTO_KEYS.has(key)
+    ) {
+      return { ok: false, status: 400, error: "Invalid query parameters" };
+    }
+  }
   return { ok: true, data: {} };
 }
 

@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import {
@@ -105,10 +106,10 @@ export async function POST(request) {
         _id: user._id,
         role: "admin",
         password: user.password,
-        mfaEnabled: { $ne: true },
+        mfaEnabled: mongoose.trusted({ $ne: true }),
         adminEnrollmentId: user.adminEnrollmentId,
         adminEnrollmentHash: user.adminEnrollmentHash,
-        adminEnrollmentExpiresAt: { $gt: new Date() },
+        adminEnrollmentExpiresAt: mongoose.trusted({ $gt: new Date() }),
       }, { $set: { adminEnrollmentHash: null } });
 
       if (claimed.modifiedCount !== 1) {
@@ -172,7 +173,7 @@ export async function POST(request) {
             ...filter,
             $or: [
               { mfaLastUsedStep: null },
-              { mfaLastUsedStep: { $lt: step } },
+              { mfaLastUsedStep: mongoose.trusted({ $lt: step }) },
             ],
           },
           { $set: { mfaLastUsedStep: step } }
