@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth";
 import { decryptSecret, verifyMFACode } from "@/lib/mfa";
 import { reserveMFAAttempt } from "@/lib/mfaAttempts";
+import { rotateCsrfCookie } from "@/lib/requestProtection";
 
 export const runtime = "nodejs";
 
@@ -196,6 +197,7 @@ export async function POST(request) {
     });
 
     await setSessionCookie(token);
+    await rotateCsrfCookie();
     return authResponse({ authenticated: true, message: "Logged in", role: user.role });
   } catch {
     return authResponse({ error: "Unable to process login." }, 500);

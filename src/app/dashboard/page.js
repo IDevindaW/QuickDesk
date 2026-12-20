@@ -6,6 +6,12 @@ import { useRouter } from "next/navigation";
 const CATEGORIES = ["hardware", "software", "network", "account", "other"];
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 };
 
+function getCsrfToken() {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.split("; ").find((row) => row.startsWith("csrf_token="));
+  return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : "";
+}
+
 export default function Dashboard() {
   const router = useRouter();
 
@@ -57,6 +63,7 @@ export default function Dashboard() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "X-CSRF-Token": getCsrfToken(),
       },
       body: JSON.stringify(form),
     });
@@ -82,6 +89,7 @@ export default function Dashboard() {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
+        "X-CSRF-Token": getCsrfToken(),
       },
       body: JSON.stringify({ status }),
     });
@@ -96,6 +104,7 @@ export default function Dashboard() {
 
     await fetch(`/api/tickets/${id}`, {
       method: "DELETE",
+      headers: { "X-CSRF-Token": getCsrfToken() },
     });
 
     loadTickets();
@@ -104,6 +113,7 @@ export default function Dashboard() {
   async function logout() {
     await fetch("/api/auth/logout", {
       method: "POST",
+      headers: { "X-CSRF-Token": getCsrfToken() },
     });
 
     router.push("/login");
