@@ -9,12 +9,15 @@ import {
   requireAuth,
   requireRole,
 } from "@/lib/requestProtection";
-
-const ALLOWED_STATUSES = new Set(["open", "in-progress", "closed"]);
+import {
+  validateTicketId as validateIdParam,
+  validateUpdateTicketInput,
+} from "@/lib/validation";
 
 function validateTicketId(id) {
-  if (!id || !mongoose.isValidObjectId(id)) {
-    return noStoreJson({ error: "Invalid ticket ID" }, { status: 400 });
+  const result = validateIdParam(id, mongoose.isValidObjectId);
+  if (!result.ok) {
+    return noStoreJson({ error: result.error }, { status: result.status });
   }
   return null;
 }
@@ -65,10 +68,12 @@ export async function PATCH(request, { params }) {
   const { body, errorResponse: bodyError } = await parseJsonBody(request);
   if (bodyError) return bodyError;
 
-  const { status } = body;
-  if (typeof status !== "string" || !ALLOWED_STATUSES.has(status)) {
-    return noStoreJson({ error: "Invalid status value" }, { status: 400 });
+  const validation = validateUpdateTicketInput(body);
+  if (!validation.ok) {
+    return noStoreJson({ error: validation.error }, { status: validation.status });
   }
+
+  const { status } = validation.data;
 
   await connectDB();
   const ticket = await Ticket.findByIdAndUpdate(

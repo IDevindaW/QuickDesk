@@ -8,7 +8,11 @@ import {
 } from "@/lib/auth";
 import { decryptSecret, verifyMFACode } from "@/lib/mfa";
 import { reserveMFAAttempt } from "@/lib/mfaAttempts";
-import { rotateCsrfCookie } from "@/lib/requestProtection";
+import {
+  rotateCsrfCookie,
+  parseJsonBody,
+} from "@/lib/requestProtection";
+import { validateLoginInput, isValidHex32 } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
@@ -28,26 +32,21 @@ export async function POST(request) {
     // A new login must not inherit an older authenticated browser session.
     await clearSessionCookie();
 
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return authResponse({ error: "Invalid login details." }, 400);
+    const { body, errorResponse: bodyError } = await parseJsonBody(request);
+    if (bodyError) return bodyError;
+
+    const validation = validateLoginInput(body);
+    if (!validation.ok) {
+      return authResponse({ error: validation.error }, validation.status);
     }
 
-    const { email, password, mfaCode, recoveryCode, adminEnrollmentCode } = body;
-    if (typeof email !== "string" || typeof password !== "string") {
-      return authResponse({ error: "Email and password are required." }, 400);
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (
-      !cleanEmail ||
-      cleanEmail.length > 254 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
-      !password ||
-      Buffer.byteLength(password, "utf8") > 72
-    ) {
-      return authResponse({ error: "Invalid login details." }, 400);
-    }
+    const {
+      email: cleanEmail,
+      password,
+      mfaCode,
+      recoveryCode,
+      adminEnrollmentCode,
+    } = validation.data;
 
     await connectDB();
     const user = await User.findOne({ email: cleanEmail }).select(
@@ -86,8 +85,7 @@ export async function POST(request) {
       }
 
       if (
-        typeof adminEnrollmentCode !== "string" ||
-        !/^[a-f0-9]{32}$/i.test(adminEnrollmentCode) ||
+        !isValidHex32(adminEnrollmentCode) ||
         !(await bcrypt.compare(adminEnrollmentCode.toLowerCase(), user.adminEnrollmentHash))
       ) {
         return authResponse({ error: "Invalid enrollment code." }, 401);
@@ -139,7 +137,7 @@ export async function POST(request) {
       };
 
       if (recoveryCode !== undefined) {
-        if (typeof recoveryCode !== "string" || !/^[a-f0-9]{32}$/i.test(recoveryCode)) {
+        if (!isValidHex32(recoveryCode)) {
           return authResponse({ error: INVALID_MFA }, 401);
         }
 

@@ -6,13 +6,19 @@ import {
   protectMutationRequest,
   requireAuth,
 } from "@/lib/requestProtection";
-
-const ALLOWED_PRIORITIES = new Set(["low", "medium", "high"]);
-const ALLOWED_CATEGORIES = new Set(["hardware", "software", "network", "account", "other"]);
+import {
+  validateCreateTicketInput,
+  validateTicketQuery,
+} from "@/lib/validation";
 
 export async function GET(request) {
   const { session, errorResponse } = await requireAuth(request);
   if (errorResponse) return errorResponse;
+
+  const queryValidation = validateTicketQuery(request.nextUrl?.searchParams);
+  if (!queryValidation.ok) {
+    return noStoreJson({ error: queryValidation.error }, { status: queryValidation.status });
+  }
 
   await connectDB();
   const filter = session.role === "admin" ? {} : { createdBy: session.id };
@@ -33,28 +39,19 @@ export async function POST(request) {
   const { body, errorResponse: bodyError } = await parseJsonBody(request);
   if (bodyError) return bodyError;
 
-  const { title, description, priority, category } = body;
-  if (
-    typeof title !== "string" ||
-    typeof description !== "string" ||
-    !title.trim() ||
-    !description.trim()
-  ) {
-    return noStoreJson({ error: "Title and description required" }, { status: 400 });
+  const validation = validateCreateTicketInput(body);
+  if (!validation.ok) {
+    return noStoreJson({ error: validation.error }, { status: validation.status });
   }
 
-  const safePriority = priority === undefined ? "medium" : priority;
-  const safeCategory = category === undefined ? "other" : category;
-  if (!ALLOWED_PRIORITIES.has(safePriority) || !ALLOWED_CATEGORIES.has(safeCategory)) {
-    return noStoreJson({ error: "Invalid priority or category" }, { status: 400 });
-  }
+  const { title, description, priority, category } = validation.data;
 
   await connectDB();
   const ticket = await Ticket.create({
-    title: title.trim(),
-    description: description.trim(),
-    priority: safePriority,
-    category: safeCategory,
+    title,
+    description,
+    priority,
+    category,
     createdBy: session.id,
     createdByName: session.name,
   });

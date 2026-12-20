@@ -145,6 +145,14 @@ export async function verifyCsrfToken(request) {
   return null;
 }
 
+export function requireJsonContentType(request) {
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return noStoreJson({ error: "Content-Type must be application/json" }, { status: 415 });
+  }
+  return null;
+}
+
 export async function protectMutationRequest(
   request,
   { requireCsrf = true, requireJson = true } = {}
@@ -158,10 +166,8 @@ export async function protectMutationRequest(
   }
 
   if (requireJson) {
-    const contentType = request.headers.get("content-type") || "";
-    if (!contentType.toLowerCase().includes("application/json")) {
-      return noStoreJson({ error: "Content-Type must be application/json" }, { status: 415 });
-    }
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return contentTypeError;
   }
 
   return null;

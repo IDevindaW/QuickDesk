@@ -2,8 +2,9 @@
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
-import { validatePassword } from "@/lib/passwordPolicy";
 import { hasAllowedOrigin, authResponse } from "@/lib/auth";
+import { parseJsonBody } from "@/lib/requestProtection";
+import { validateRegisterInput } from "@/lib/validation";
 
 const registrationMessage =
   "Registration request processed. You may proceed to login.";
@@ -14,57 +15,22 @@ export async function POST(request) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
 
-    const body = await request.json().catch(() => null);
+    const { body, errorResponse: bodyError } = await parseJsonBody(request);
+    if (bodyError) return bodyError;
 
-   if (
-  !body ||
-  typeof body !== "object" ||
-  Array.isArray(body)
-) {
+    const validation = validateRegisterInput(body);
+    if (!validation.ok) {
       return Response.json(
-        { error: "Invalid registration details." },
-        { status: 400 }
+        { error: validation.error },
+        { status: validation.status }
       );
     }
 
-    const { name, email, password } = body;
-
-    if (
-      typeof name !== "string" ||
-      typeof email !== "string" ||
-      typeof password !== "string"
-    ) {
-      return Response.json(
-        { error: "All fields are required." },
-        { status: 400 }
-      );
-    }
-
-    const cleanName = name.trim();
-    const cleanEmail = email.trim().toLowerCase();
-
-    if (
-      !cleanName ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
-    ) {
-      return Response.json(
-        { error: "Invalid registration details." },
-        { status: 400 }
-      );
-    }
-
-    const passwordError = validatePassword(
+    const {
+      name: cleanName,
+      email: cleanEmail,
       password,
-      cleanName,
-      cleanEmail
-    );
-
-    if (passwordError) {
-      return Response.json(
-        { error: passwordError },
-        { status: 400 }
-      );
-    }
+    } = validation.data;
 
     await connectDB();
 

@@ -3,6 +3,8 @@ import { connectDB } from "@/lib/db";
 import { getMFASetupSession, hasAllowedOrigin, authResponse } from "@/lib/auth";
 import User from "@/models/User";
 import { generateMFASecret, generateMFAQRCode, encryptSecret } from "@/lib/mfa";
+import { parseJsonBody } from "@/lib/requestProtection";
+import { validateMfaSetupInput } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
@@ -17,18 +19,17 @@ export async function POST(request) {
       return authResponse({ error: "Login or restart administrator enrollment." }, 401);
     }
 
-    const body = await request.json().catch(() => null);
-    if (
-      typeof body?.password !== "string" ||
-      !body.password ||
-      Buffer.byteLength(body.password, "utf8") > 72
-    ) {
-      return authResponse({ error: "Invalid credentials." }, 400);
+    const { body, errorResponse: bodyError } = await parseJsonBody(request);
+    if (bodyError) return bodyError;
+
+    const validation = validateMfaSetupInput(body);
+    if (!validation.ok) {
+      return authResponse({ error: validation.error }, validation.status);
     }
 
     await connectDB();
     const user = await User.findById(session.id);
-    if (!user || !(await bcrypt.compare(body.password, user.password))) {
+    if (!user || !(await bcrypt.compare(validation.data.password, user.password))) {
       return authResponse({ error: "Invalid credentials." }, 401);
     }
     if (user.mfaEnabled) {

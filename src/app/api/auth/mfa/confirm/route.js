@@ -8,6 +8,8 @@ import {
   hashRecoveryCodes,
 } from "@/lib/mfa";
 import { reserveMFAAttempt } from "@/lib/mfaAttempts";
+import { parseJsonBody } from "@/lib/requestProtection";
+import { validateMfaConfirmInput } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
@@ -22,11 +24,14 @@ export async function POST(request) {
       return authResponse({ error: "Login or restart administrator enrollment." }, 401);
     }
 
-    const body = await request.json().catch(() => null);
-    const code = body?.code;
-    if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
-      return authResponse({ error: "Enter a valid six-digit code." }, 400);
+    const { body, errorResponse: bodyError } = await parseJsonBody(request);
+    if (bodyError) return bodyError;
+
+    const validation = validateMfaConfirmInput(body);
+    if (!validation.ok) {
+      return authResponse({ error: validation.error }, validation.status);
     }
+    const { code } = validation.data;
 
     await connectDB();
     const user = await User.findById(session.id)
