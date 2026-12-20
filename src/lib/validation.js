@@ -1,4 +1,11 @@
 import { validatePassword } from "./passwordPolicy.js";
+import {
+  TICKET_PRIORITIES,
+  TICKET_CATEGORIES,
+  TICKET_STATUSES,
+  TICKET_TITLE_MAX_LENGTH,
+  TICKET_DESCRIPTION_MAX_LENGTH,
+} from "./ticketConstants.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HEX_32_REGEX = /^[a-f0-9]{32}$/i;
@@ -9,12 +16,14 @@ export const EMAIL_MAX_LENGTH = 254;
 export const PASSWORD_MAX_BYTES = 72;
 export const MFA_CODE_MAX_LENGTH = 16;
 export const HEX_CODE_MAX_LENGTH = 64;
-export const TICKET_TITLE_MAX_LENGTH = 100;
-export const TICKET_DESCRIPTION_MAX_LENGTH = 2000;
 
-export const TICKET_PRIORITIES = ["low", "medium", "high"];
-export const TICKET_CATEGORIES = ["hardware", "software", "network", "account", "other"];
-export const TICKET_STATUSES = ["open", "in-progress", "closed"];
+export {
+  TICKET_PRIORITIES,
+  TICKET_CATEGORIES,
+  TICKET_STATUSES,
+  TICKET_TITLE_MAX_LENGTH,
+  TICKET_DESCRIPTION_MAX_LENGTH,
+};
 
 const ALLOWED_PRIORITIES = new Set(TICKET_PRIORITIES);
 const ALLOWED_CATEGORIES = new Set(TICKET_CATEGORIES);
@@ -218,7 +227,12 @@ export function validateCreateTicketInput(body) {
 
   const safePriority = priority === undefined ? "medium" : priority;
   const safeCategory = category === undefined ? "other" : category;
-  if (!ALLOWED_PRIORITIES.has(safePriority) || !ALLOWED_CATEGORIES.has(safeCategory)) {
+  if (
+    typeof safePriority !== "string" ||
+    typeof safeCategory !== "string" ||
+    !ALLOWED_PRIORITIES.has(safePriority) ||
+    !ALLOWED_CATEGORIES.has(safeCategory)
+  ) {
     return { ok: false, status: 400, error: "Invalid priority or category" };
   }
 

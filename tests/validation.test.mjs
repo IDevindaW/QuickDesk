@@ -10,6 +10,9 @@ import {
   isJsonContentType,
   USER_NAME_MAX_LENGTH,
   EMAIL_MAX_LENGTH,
+  TICKET_PRIORITIES,
+  TICKET_CATEGORIES,
+  TICKET_STATUSES,
   TICKET_TITLE_MAX_LENGTH,
   TICKET_DESCRIPTION_MAX_LENGTH,
 } from "../src/lib/validation.js";
@@ -167,4 +170,48 @@ test("IV-03: validateCreateTicketInput enforces 100-char title and 2000-char des
   });
   assert.equal(huge.ok, false);
   assert.equal(huge.status, 400);
+});
+
+test("IV-04: priority, category, and status accept only exact approved values and reject case variants/non-strings", () => {
+  for (const priority of TICKET_PRIORITIES) {
+    assert.equal(
+      validateCreateTicketInput({ title: "Valid", description: "Valid desc", priority }).ok,
+      true
+    );
+  }
+  for (const category of TICKET_CATEGORIES) {
+    assert.equal(
+      validateCreateTicketInput({ title: "Valid", description: "Valid desc", category }).ok,
+      true
+    );
+  }
+  for (const status of TICKET_STATUSES) {
+    assert.equal(validateUpdateTicketInput({ status }).ok, true);
+  }
+
+  for (const badPriority of ["urgent", "HIGH", "High", " low", null, 1, [], {}]) {
+    const res = validateCreateTicketInput({
+      title: "Valid",
+      description: "Valid desc",
+      priority: badPriority,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 400);
+  }
+
+  for (const badCategory of ["billing", "Software", "OTHER", "other ", null, 2, [], {}]) {
+    const res = validateCreateTicketInput({
+      title: "Valid",
+      description: "Valid desc",
+      category: badCategory,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 400);
+  }
+
+  for (const badStatus of ["pending", "CLOSED", "Open", "In-Progress", "open ", undefined, null, 0, [], {}]) {
+    const res = validateUpdateTicketInput({ status: badStatus });
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 400);
+  }
 });
