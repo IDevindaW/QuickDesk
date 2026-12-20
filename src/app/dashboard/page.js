@@ -242,6 +242,8 @@ export default function Dashboard() {
           <input
             aria-label="Ticket title"
             placeholder="Short title for your issue"
+            required
+            maxLength={100}
             value={form.title}
             onChange={(e) =>
               setForm({
@@ -255,6 +257,8 @@ export default function Dashboard() {
             aria-label="Ticket description"
             placeholder="Describe what happened and any steps to reproduce it"
             rows={3}
+            required
+            maxLength={2000}
             value={form.description}
             onChange={(e) =>
               setForm({

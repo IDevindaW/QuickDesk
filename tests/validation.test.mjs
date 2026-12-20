@@ -10,6 +10,8 @@ import {
   isJsonContentType,
   USER_NAME_MAX_LENGTH,
   EMAIL_MAX_LENGTH,
+  TICKET_TITLE_MAX_LENGTH,
+  TICKET_DESCRIPTION_MAX_LENGTH,
 } from "../src/lib/validation.js";
 
 test("IV-01: validateLoginInput accepts valid credentials and rejects non-objects", () => {
@@ -132,4 +134,37 @@ test("IV-02: isJsonContentType accepts application/json and rejects non-JSON Con
   assert.equal(isJsonContentType(null), false);
   assert.equal(isJsonContentType("application/json"), true);
   assert.equal(isJsonContentType("application/json; charset=utf-8"), true);
+});
+
+test("IV-03: validateCreateTicketInput enforces 100-char title and 2000-char description limits", () => {
+  const exactTitle = "A".repeat(TICKET_TITLE_MAX_LENGTH);
+  const exactDesc = "B".repeat(TICKET_DESCRIPTION_MAX_LENGTH);
+  const valid = validateCreateTicketInput({
+    title: `  ${exactTitle}  `,
+    description: `  ${exactDesc}  `,
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.data.title.length, 100);
+  assert.equal(valid.data.description.length, 2000);
+
+  const overTitle = validateCreateTicketInput({
+    title: "A".repeat(TICKET_TITLE_MAX_LENGTH + 1),
+    description: "Valid description",
+  });
+  assert.equal(overTitle.ok, false);
+  assert.equal(overTitle.status, 400);
+
+  const overDesc = validateCreateTicketInput({
+    title: "Valid title",
+    description: "B".repeat(TICKET_DESCRIPTION_MAX_LENGTH + 1),
+  });
+  assert.equal(overDesc.ok, false);
+  assert.equal(overDesc.status, 400);
+
+  const huge = validateCreateTicketInput({
+    title: "A".repeat(5000),
+    description: "B".repeat(100000),
+  });
+  assert.equal(huge.ok, false);
+  assert.equal(huge.status, 400);
 });

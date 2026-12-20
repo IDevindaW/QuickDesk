@@ -9,6 +9,8 @@ export const EMAIL_MAX_LENGTH = 254;
 export const PASSWORD_MAX_BYTES = 72;
 export const MFA_CODE_MAX_LENGTH = 16;
 export const HEX_CODE_MAX_LENGTH = 64;
+export const TICKET_TITLE_MAX_LENGTH = 100;
+export const TICKET_DESCRIPTION_MAX_LENGTH = 2000;
 
 export const TICKET_PRIORITIES = ["low", "medium", "high"];
 export const TICKET_CATEGORIES = ["hardware", "software", "network", "account", "other"];
@@ -196,6 +198,22 @@ export function validateCreateTicketInput(body) {
     hasDisallowedControlChars(cleanDescription, { allowNewlines: true })
   ) {
     return { ok: false, status: 400, error: "Title or description contains invalid characters" };
+  }
+
+  if (cleanTitle.length > TICKET_TITLE_MAX_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Ticket title must not exceed ${TICKET_TITLE_MAX_LENGTH} characters`,
+    };
+  }
+
+  if (cleanDescription.length > TICKET_DESCRIPTION_MAX_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Ticket description must not exceed ${TICKET_DESCRIPTION_MAX_LENGTH} characters`,
+    };
   }
 
   const safePriority = priority === undefined ? "medium" : priority;
