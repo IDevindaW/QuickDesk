@@ -59,6 +59,7 @@ export default function Register() {
           id="register-name"
           autoComplete="name"
           required
+          maxLength={100}
           value={form.name}
           onChange={(e) =>
             setForm({ ...form, name: e.target.value })
@@ -71,6 +72,7 @@ export default function Register() {
           type="email"
           autoComplete="email"
           required
+          maxLength={254}
           value={form.email}
           onChange={(e) =>
             setForm({ ...form, email: e.target.value })

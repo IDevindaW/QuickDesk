@@ -3,7 +3,7 @@ import { connectDB } from "@/lib/db";
 import { getMFASetupSession, hasAllowedOrigin, authResponse } from "@/lib/auth";
 import User from "@/models/User";
 import { generateMFASecret, generateMFAQRCode, encryptSecret } from "@/lib/mfa";
-import { parseJsonBody } from "@/lib/requestProtection";
+import { parseJsonBody, requireJsonContentType } from "@/lib/requestProtection";
 import { validateMfaSetupInput } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -13,6 +13,9 @@ export async function POST(request) {
     if (!hasAllowedOrigin(request)) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
+
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return contentTypeError;
 
     const session = await getMFASetupSession();
     if (!session) {

@@ -7,6 +7,9 @@ import {
   validateMfaConfirmInput,
   validateCreateTicketInput,
   validateUpdateTicketInput,
+  isJsonContentType,
+  USER_NAME_MAX_LENGTH,
+  EMAIL_MAX_LENGTH,
 } from "../src/lib/validation.js";
 
 test("IV-01: validateLoginInput accepts valid credentials and rejects non-objects", () => {
@@ -53,4 +56,80 @@ test("IV-01: validateCreateTicketInput and validateUpdateTicketInput validate ti
   assert.equal(validateCreateTicketInput({ title: "   ", description: "desc" }).ok, false);
   assert.equal(validateUpdateTicketInput({ status: "in-progress" }).ok, true);
   assert.equal(validateUpdateTicketInput({ status: "invalid" }).ok, false);
+});
+
+test("IV-02: validateRegisterInput enforces max lengths and rejects control characters", () => {
+  const maxName = "A".repeat(USER_NAME_MAX_LENGTH);
+  assert.equal(
+    validateRegisterInput({ name: maxName, email: "user@example.com", password: "HarborTrail279" }).ok,
+    true
+  );
+
+  const tooLongName = "A".repeat(USER_NAME_MAX_LENGTH + 1);
+  assert.equal(
+    validateRegisterInput({ name: tooLongName, email: "user@example.com", password: "HarborTrail279" }).ok,
+    false
+  );
+
+  const tooLongEmail = "a".repeat(EMAIL_MAX_LENGTH - 10) + "@example.com";
+  assert.equal(tooLongEmail.length > EMAIL_MAX_LENGTH, true);
+  assert.equal(
+    validateRegisterInput({ name: "Valid User", email: tooLongEmail, password: "HarborTrail279" }).ok,
+    false
+  );
+
+  assert.equal(
+    validateRegisterInput({ name: "Bad\x00Name", email: "user@example.com", password: "HarborTrail279" }).ok,
+    false
+  );
+  assert.equal(
+    validateRegisterInput({ name: "Bad\nName", email: "user@example.com", password: "HarborTrail279" }).ok,
+    false
+  );
+});
+
+test("IV-02: validateLoginInput enforces MFA/enrollment field types, lengths, and control-char checks", () => {
+  assert.equal(
+    validateLoginInput({ email: "user@example.com", password: "HarborTrail279", mfaCode: { $ne: "" } }).ok,
+    false
+  );
+  assert.equal(
+    validateLoginInput({ email: "user@example.com", password: "HarborTrail279", recoveryCode: 123456 }).ok,
+    false
+  );
+  assert.equal(
+    validateLoginInput({ email: "user@example.com", password: "HarborTrail279", adminEnrollmentCode: "a".repeat(65) }).ok,
+    false
+  );
+  assert.equal(
+    validateLoginInput({ email: "user@example.com", password: "HarborTrail279", mfaCode: "123456" }).ok,
+    true
+  );
+});
+
+test("IV-02: ticket text fields reject disallowed control chars while allowing newlines in description", () => {
+  assert.equal(
+    validateCreateTicketInput({ title: "Bad\x00Title", description: "Valid desc" }).ok,
+    false
+  );
+  assert.equal(
+    validateCreateTicketInput({ title: "Line1\nLine2", description: "Valid desc" }).ok,
+    false
+  );
+  assert.equal(
+    validateCreateTicketInput({ title: "Valid Title", description: "Line 1\nLine 2\tDetails" }).ok,
+    true
+  );
+  assert.equal(
+    validateCreateTicketInput({ title: "Valid Title", description: "Bad\x00Desc" }).ok,
+    false
+  );
+});
+
+test("IV-02: isJsonContentType accepts application/json and rejects non-JSON Content-Type", () => {
+  assert.equal(isJsonContentType("text/plain"), false);
+  assert.equal(isJsonContentType(""), false);
+  assert.equal(isJsonContentType(null), false);
+  assert.equal(isJsonContentType("application/json"), true);
+  assert.equal(isJsonContentType("application/json; charset=utf-8"), true);
 });

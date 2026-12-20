@@ -13,7 +13,7 @@
 | Policy | Summary | Status | Target Files |
 | :--- | :--- | :---: | :--- |
 | **IV-01** | Shared server-side validation module applied across all API routes | `[x] Done` | `src/lib/validation.js`, `src/lib/requestProtection.js`, all routes |
-| **IV-02** | Defined type, format, allowed values & max length on every input field | `[ ] Pending` | `src/lib/validation.js`, `auth/*`, `tickets/*`, `User.js` |
+| **IV-02** | Defined type, format, allowed values & max length on every input field | `[x] Done` | `src/lib/validation.js`, `auth/*`, `User.js`, `register/page.js` |
 | **IV-03** | Ticket `title` ≤ 100 chars, `description` ≤ 2,000 chars | `[ ] Pending` | `src/lib/validation.js`, `tickets/route.js`, `Ticket.js`, `dashboard/page.js` |
 | **IV-04** | Centralize and enforce approved enum lists (`priority`, `category`, `status`) | `[ ] Pending` | `src/lib/validation.js`, `tickets/*`, `Ticket.js` |
 | **IV-05** | Reject DB query operators (`$*`) and unexpected structured objects | `[ ] Pending` | `src/lib/db.js`, `src/lib/validation.js`, `login/route.js`, `tickets/route.js` |
@@ -29,7 +29,7 @@
 | Rule | Finding (Before) | Fix Implemented (After) | Test Result |
 | :--- | :--- | :--- | :--- |
 | **IV-01** | Validation was duplicated inline across individual routes; auth routes did not reuse `parseJsonBody` / `requestProtection.js`, and `GET /api/tickets` did not call a query validator. | Created shared plain-JS `src/lib/validation.js` (`validateLoginInput`, `validateRegisterInput`, `validateMfaSetupInput`, `validateMfaConfirmInput`, `validateCreateTicketInput`, `validateUpdateTicketInput`, `validateTicketId`, `validateTicketQuery`), extracted `requireJsonContentType` in `src/lib/requestProtection.js`, and wired all auth/ticket routes through `parseJsonBody` + `validation.js`. | `npm test` passed (22/22: 18 existing R1 tests + 4 new IV-01 tests). |
-| **IV-02** | Pending | Pending | Pending |
+| **IV-02** | `register/route.js` had no `maxlength` on `name` or `254`-char limit on `email`; `User.js` lacked `trim` and `maxlength`; auth routes did not enforce `Content-Type: application/json`; optional MFA fields on `login` lacked upfront type/length checks; control chars were unfiltered. | Enforced `requireJsonContentType` (`415`) on `login`, `register`, `mfa/setup`, and `mfa/confirm`; added `name` (1–100), `email` (≤ 254), control-char checks, and upfront type/length checks for `mfaCode`/`recoveryCode`/`adminEnrollmentCode` in `src/lib/validation.js`; added `trim` + `maxlength` to `User.js` and `maxLength` to `register/page.js`. | `npm test` passed (26/26); `npm run lint` passed (0 errors). |
 | **IV-03** | Pending | Pending | Pending |
 | **IV-04** | Pending | Pending | Pending |
 | **IV-05** | Pending | Pending | Pending |

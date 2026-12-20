@@ -4,6 +4,12 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HEX_32_REGEX = /^[a-f0-9]{32}$/i;
 const TOTP_CODE_REGEX = /^\d{6}$/;
 
+export const USER_NAME_MAX_LENGTH = 100;
+export const EMAIL_MAX_LENGTH = 254;
+export const PASSWORD_MAX_BYTES = 72;
+export const MFA_CODE_MAX_LENGTH = 16;
+export const HEX_CODE_MAX_LENGTH = 64;
+
 export const TICKET_PRIORITIES = ["low", "medium", "high"];
 export const TICKET_CATEGORIES = ["hardware", "software", "network", "account", "other"];
 export const TICKET_STATUSES = ["open", "in-progress", "closed"];
@@ -11,6 +17,20 @@ export const TICKET_STATUSES = ["open", "in-progress", "closed"];
 const ALLOWED_PRIORITIES = new Set(TICKET_PRIORITIES);
 const ALLOWED_CATEGORIES = new Set(TICKET_CATEGORIES);
 const ALLOWED_STATUSES = new Set(TICKET_STATUSES);
+
+export function hasDisallowedControlChars(value, { allowNewlines = false } = {}) {
+  if (typeof value !== "string") return true;
+  if (allowNewlines) {
+    return /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(value);
+  }
+  return /[\x00-\x1F\x7F]/.test(value);
+}
+
+export function isJsonContentType(contentType) {
+  if (typeof contentType !== "string") return false;
+  const mediaType = contentType.split(";")[0].trim().toLowerCase();
+  return mediaType === "application/json";
+}
 
 export function isPlainObject(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -33,10 +53,38 @@ export function validateLoginInput(body) {
   const cleanEmail = email.trim().toLowerCase();
   if (
     !cleanEmail ||
-    cleanEmail.length > 254 ||
+    cleanEmail.length > EMAIL_MAX_LENGTH ||
+    hasDisallowedControlChars(cleanEmail) ||
     !EMAIL_REGEX.test(cleanEmail) ||
     !password ||
-    Buffer.byteLength(password, "utf8") > 72
+    Buffer.byteLength(password, "utf8") > PASSWORD_MAX_BYTES
+  ) {
+    return { ok: false, status: 400, error: "Invalid login details." };
+  }
+
+  if (
+    mfaCode !== undefined &&
+    (typeof mfaCode !== "string" ||
+      mfaCode.length > MFA_CODE_MAX_LENGTH ||
+      hasDisallowedControlChars(mfaCode))
+  ) {
+    return { ok: false, status: 400, error: "Invalid login details." };
+  }
+
+  if (
+    recoveryCode !== undefined &&
+    (typeof recoveryCode !== "string" ||
+      recoveryCode.length > HEX_CODE_MAX_LENGTH ||
+      hasDisallowedControlChars(recoveryCode))
+  ) {
+    return { ok: false, status: 400, error: "Invalid login details." };
+  }
+
+  if (
+    adminEnrollmentCode !== undefined &&
+    (typeof adminEnrollmentCode !== "string" ||
+      adminEnrollmentCode.length > HEX_CODE_MAX_LENGTH ||
+      hasDisallowedControlChars(adminEnrollmentCode))
   ) {
     return { ok: false, status: 400, error: "Invalid login details." };
   }
@@ -69,7 +117,15 @@ export function validateRegisterInput(body) {
 
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
-  if (!cleanName || !EMAIL_REGEX.test(cleanEmail)) {
+  if (
+    !cleanName ||
+    cleanName.length > USER_NAME_MAX_LENGTH ||
+    hasDisallowedControlChars(cleanName) ||
+    !cleanEmail ||
+    cleanEmail.length > EMAIL_MAX_LENGTH ||
+    hasDisallowedControlChars(cleanEmail) ||
+    !EMAIL_REGEX.test(cleanEmail)
+  ) {
     return { ok: false, status: 400, error: "Invalid registration details." };
   }
 
@@ -97,7 +153,7 @@ export function validateMfaSetupInput(body) {
   if (
     typeof password !== "string" ||
     !password ||
-    Buffer.byteLength(password, "utf8") > 72
+    Buffer.byteLength(password, "utf8") > PASSWORD_MAX_BYTES
   ) {
     return { ok: false, status: 400, error: "Invalid credentials." };
   }
@@ -133,6 +189,15 @@ export function validateCreateTicketInput(body) {
     return { ok: false, status: 400, error: "Title and description required" };
   }
 
+  const cleanTitle = title.trim();
+  const cleanDescription = description.trim();
+  if (
+    hasDisallowedControlChars(cleanTitle) ||
+    hasDisallowedControlChars(cleanDescription, { allowNewlines: true })
+  ) {
+    return { ok: false, status: 400, error: "Title or description contains invalid characters" };
+  }
+
   const safePriority = priority === undefined ? "medium" : priority;
   const safeCategory = category === undefined ? "other" : category;
   if (!ALLOWED_PRIORITIES.has(safePriority) || !ALLOWED_CATEGORIES.has(safeCategory)) {
@@ -142,8 +207,8 @@ export function validateCreateTicketInput(body) {
   return {
     ok: true,
     data: {
-      title: title.trim(),
-      description: description.trim(),
+      title: cleanTitle,
+      description: cleanDescription,
       priority: safePriority,
       category: safeCategory,
     },

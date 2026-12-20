@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { hasAllowedOrigin, authResponse } from "@/lib/auth";
-import { parseJsonBody } from "@/lib/requestProtection";
+import { parseJsonBody, requireJsonContentType } from "@/lib/requestProtection";
 import { validateRegisterInput } from "@/lib/validation";
 
 const registrationMessage =
@@ -14,6 +14,9 @@ export async function POST(request) {
     if (!hasAllowedOrigin(request)) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
+
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return contentTypeError;
 
     const { body, errorResponse: bodyError } = await parseJsonBody(request);
     if (bodyError) return bodyError;

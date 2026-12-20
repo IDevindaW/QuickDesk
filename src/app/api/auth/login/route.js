@@ -11,6 +11,7 @@ import { reserveMFAAttempt } from "@/lib/mfaAttempts";
 import {
   rotateCsrfCookie,
   parseJsonBody,
+  requireJsonContentType,
 } from "@/lib/requestProtection";
 import { validateLoginInput, isValidHex32 } from "@/lib/validation";
 
@@ -28,6 +29,9 @@ export async function POST(request) {
     if (!hasAllowedOrigin(request)) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
+
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return contentTypeError;
 
     // A new login must not inherit an older authenticated browser session.
     await clearSessionCookie();

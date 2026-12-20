@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth";
+import { isJsonContentType } from "@/lib/validation";
 
 export const CSRF_COOKIE_NAME = "csrf_token";
 export const CSRF_HEADER_NAME = "x-csrf-token";
@@ -147,7 +148,7 @@ export async function verifyCsrfToken(request) {
 
 export function requireJsonContentType(request) {
   const contentType = request.headers.get("content-type") || "";
-  if (!contentType.toLowerCase().includes("application/json")) {
+  if (!isJsonContentType(contentType)) {
     return noStoreJson({ error: "Content-Type must be application/json" }, { status: 415 });
   }
   return null;
