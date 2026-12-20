@@ -38,7 +38,7 @@ export async function GET(request) {
     }
     filter.eventType = eventType;
   } else if (weeklyReview) {
-    filter.eventType = { $in: WEEKLY_REVIEW_EVENT_TYPES };
+    filter.eventType = mongoose.trusted({ $in: WEEKLY_REVIEW_EVENT_TYPES });
   }
 
   if (outcome && outcome !== "all") {

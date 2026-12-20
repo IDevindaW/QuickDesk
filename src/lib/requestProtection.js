@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth";
 import { AUDIT_EVENT_TYPES, scheduleAuditEvent } from "@/lib/auditLog";
+import { classifySafeError, isJsonContentType } from "@/lib/validation";
 
 export const CSRF_COOKIE_NAME = "csrf_token";
 export const CSRF_HEADER_NAME = "x-csrf-token";
@@ -165,6 +166,14 @@ export async function verifyCsrfToken(request) {
   return null;
 }
 
+export function requireJsonContentType(request) {
+  const contentType = request.headers.get("content-type") || "";
+  if (!isJsonContentType(contentType)) {
+    return noStoreJson({ error: "Content-Type must be application/json" }, { status: 415 });
+  }
+  return null;
+}
+
 export async function protectMutationRequest(
   request,
   { requireCsrf = true, requireJson = true } = {}
@@ -178,10 +187,8 @@ export async function protectMutationRequest(
   }
 
   if (requireJson) {
-    const contentType = request.headers.get("content-type") || "";
-    if (!contentType.toLowerCase().includes("application/json")) {
-      return noStoreJson({ error: "Content-Type must be application/json" }, { status: 415 });
-    }
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return contentTypeError;
   }
 
   return null;
@@ -197,6 +204,11 @@ export async function parseJsonBody(request) {
   } catch {
     return { errorResponse: noStoreJson({ error: "Malformed JSON payload" }, { status: 400 }) };
   }
+}
+
+export function safeErrorResponse(error) {
+  const { status, error: message } = classifySafeError(error);
+  return noStoreJson({ error: message }, { status });
 }
 
 export async function requireAuth(request) {

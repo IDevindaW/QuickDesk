@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import {
@@ -8,9 +9,13 @@ import {
 } from "@/lib/auth";
 import { decryptSecret, verifyMFACode } from "@/lib/mfa";
 import { reserveMFAAttempt } from "@/lib/mfaAttempts";
-import { rotateCsrfCookie } from "@/lib/requestProtection";
+import {
+  rotateCsrfCookie,
+  parseJsonBody,
+  requireJsonContentType,
+} from "@/lib/requestProtection";
+import { validateLoginInput, isValidHex32 } from "@/lib/validation";
 import { AUDIT_EVENT_TYPES, recordAuditEvent } from "@/lib/auditLog";
-// R2: brute-force protection helpers
 import {
   getClientIp, checkRateLimit, checkLock, recordFailure, resetFailures, blockedResponse,
 } from "@/lib/bruteForce";
@@ -30,7 +35,10 @@ export async function POST(request) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
 
-    // R2: rate limit by client IP before doing any other work (BF-02)
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return contentTypeError;
+
+    // R2: share the IP limit with registration before parsing the body (BF-02)
     const ip = getClientIp(request);
     const limit = await checkRateLimit(request);
     if (limit.blocked) return blockedResponse(limit.retryAfter);
@@ -38,26 +46,21 @@ export async function POST(request) {
     // A new login must not inherit an older authenticated browser session.
     await clearSessionCookie();
 
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return authResponse({ error: "Invalid login details." }, 400);
+    const { body, errorResponse: bodyError } = await parseJsonBody(request);
+    if (bodyError) return bodyError;
+
+    const validation = validateLoginInput(body);
+    if (!validation.ok) {
+      return authResponse({ error: validation.error }, validation.status);
     }
 
-    const { email, password, mfaCode, recoveryCode, adminEnrollmentCode } = body;
-    if (typeof email !== "string" || typeof password !== "string") {
-      return authResponse({ error: "Email and password are required." }, 400);
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (
-      !cleanEmail ||
-      cleanEmail.length > 254 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
-      !password ||
-      Buffer.byteLength(password, "utf8") > 72
-    ) {
-      return authResponse({ error: "Invalid login details." }, 400);
-    }
+    const {
+      email: cleanEmail,
+      password,
+      mfaCode,
+      recoveryCode,
+      adminEnrollmentCode,
+    } = validation.data;
 
     // R2: refuse locked emails before checking the password (BF-01, BF-04, BF-06)
     const lock = await checkLock(cleanEmail);
@@ -124,8 +127,7 @@ export async function POST(request) {
       }
 
       if (
-        typeof adminEnrollmentCode !== "string" ||
-        !/^[a-f0-9]{32}$/i.test(adminEnrollmentCode) ||
+        !isValidHex32(adminEnrollmentCode) ||
         !(await bcrypt.compare(adminEnrollmentCode.toLowerCase(), user.adminEnrollmentHash))
       ) {
         return fail("Invalid enrollment code.", "invalid_enrollment_code", user); // R2
@@ -141,10 +143,10 @@ export async function POST(request) {
         _id: user._id,
         role: "admin",
         password: user.password,
-        mfaEnabled: { $ne: true },
+        mfaEnabled: mongoose.trusted({ $ne: true }),
         adminEnrollmentId: user.adminEnrollmentId,
         adminEnrollmentHash: user.adminEnrollmentHash,
-        adminEnrollmentExpiresAt: { $gt: new Date() },
+        adminEnrollmentExpiresAt: mongoose.trusted({ $gt: new Date() }),
       }, { $set: { adminEnrollmentHash: null } });
 
       if (claimed.modifiedCount !== 1) {
@@ -177,7 +179,7 @@ export async function POST(request) {
       };
 
       if (recoveryCode !== undefined) {
-        if (typeof recoveryCode !== "string" || !/^[a-f0-9]{32}$/i.test(recoveryCode)) {
+        if (!isValidHex32(recoveryCode)) {
           return fail(INVALID_MFA, "invalid_recovery_code_format", user); // R2
         }
 
@@ -208,7 +210,7 @@ export async function POST(request) {
             ...filter,
             $or: [
               { mfaLastUsedStep: null },
-              { mfaLastUsedStep: { $lt: step } },
+              { mfaLastUsedStep: mongoose.trusted({ $lt: step }) },
             ],
           },
           { $set: { mfaLastUsedStep: step } }

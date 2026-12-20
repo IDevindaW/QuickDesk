@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import {
   getMFASetupSession, hasAllowedOrigin, authResponse, clearSessionCookie,
@@ -8,6 +9,8 @@ import {
   hashRecoveryCodes,
 } from "@/lib/mfa";
 import { reserveMFAAttempt } from "@/lib/mfaAttempts";
+import { parseJsonBody, requireJsonContentType } from "@/lib/requestProtection";
+import { validateMfaConfirmInput } from "@/lib/validation";
 
 export const runtime = "nodejs";
 
@@ -17,16 +20,22 @@ export async function POST(request) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
 
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return contentTypeError;
+
     const session = await getMFASetupSession();
     if (!session) {
       return authResponse({ error: "Login or restart administrator enrollment." }, 401);
     }
 
-    const body = await request.json().catch(() => null);
-    const code = body?.code;
-    if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
-      return authResponse({ error: "Enter a valid six-digit code." }, 400);
+    const { body, errorResponse: bodyError } = await parseJsonBody(request);
+    if (bodyError) return bodyError;
+
+    const validation = validateMfaConfirmInput(body);
+    if (!validation.ok) {
+      return authResponse({ error: validation.error }, validation.status);
     }
+    const { code } = validation.data;
 
     await connectDB();
     const user = await User.findById(session.id)
@@ -60,16 +69,16 @@ export async function POST(request) {
 
     const filter = {
       _id: user._id,
-      mfaEnabled: { $ne: true },
+      mfaEnabled: mongoose.trusted({ $ne: true }),
       mfaPendingSecret: user.mfaPendingSecret,
       mfaPendingSessionId: session.jti,
-      mfaPendingExpiresAt: { $gt: new Date() },
+      mfaPendingExpiresAt: mongoose.trusted({ $gt: new Date() }),
     };
     if (session.purpose === "admin-mfa-enrollment") {
       Object.assign(filter, {
         role: "admin",
         adminEnrollmentId: session.enrollmentId,
-        adminEnrollmentExpiresAt: { $gt: new Date() },
+        adminEnrollmentExpiresAt: mongoose.trusted({ $gt: new Date() }),
       });
     } else {
       filter.role = "user";

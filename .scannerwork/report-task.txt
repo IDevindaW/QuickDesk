@@ -1,0 +1,6 @@
+projectKey=QuickDesk
+serverUrl=http://localhost:9000
+serverVersion=26.12.0.136340
+dashboardUrl=http://localhost:9000/dashboard?id=QuickDesk
+ceTaskId=f2fb523d-8c1f-4494-8914-474e7f920b69
+ceTaskUrl=http://localhost:9000/api/ce/task?id=f2fb523d-8c1f-4494-8914-474e7f920b69

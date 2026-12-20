@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test tests/passwordPolicy.test.mjs tests/mfa.test.mjs"
+    "test": "node --test tests/passwordPolicy.test.mjs tests/mfa.test.mjs tests/validation.test.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

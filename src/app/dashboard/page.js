@@ -2,8 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  TICKET_CATEGORIES,
+  TICKET_TITLE_MAX_LENGTH,
+  TICKET_DESCRIPTION_MAX_LENGTH,
+} from "@/lib/ticketConstants";
 
-const CATEGORIES = ["hardware", "software", "network", "account", "other"];
 const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 };
 
 function getCsrfToken() {
@@ -262,6 +266,8 @@ export default function Dashboard() {
           <input
             aria-label="Ticket title"
             placeholder="Short title for your issue"
+            required
+            maxLength={TICKET_TITLE_MAX_LENGTH}
             value={form.title}
             onChange={(e) =>
               setForm({
@@ -275,6 +281,8 @@ export default function Dashboard() {
             aria-label="Ticket description"
             placeholder="Describe what happened and any steps to reproduce it"
             rows={3}
+            required
+            maxLength={TICKET_DESCRIPTION_MAX_LENGTH}
             value={form.description}
             onChange={(e) =>
               setForm({
@@ -308,7 +316,7 @@ export default function Dashboard() {
                 })
               }
             >
-              {CATEGORIES.map((c) => (
+              {TICKET_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {c.charAt(0).toUpperCase() + c.slice(1)}
                 </option>
