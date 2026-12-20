@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { validatePassword } from "@/lib/passwordPolicy";
 import { hasAllowedOrigin, authResponse } from "@/lib/auth";
+import { AUDIT_EVENT_TYPES, recordAuditEvent } from "@/lib/auditLog";
 // R2: rate limiting helpers
 import { checkRateLimit, blockedResponse } from "@/lib/bruteForce";
 
@@ -72,16 +73,32 @@ export async function POST(request) {
     const hashed = await bcrypt.hash(password, 12);
 
     try {
-      await User.create({
+      const createdUser = await User.create({
         name: cleanName,
         email: cleanEmail,
         password: hashed,
         role: "user",
       });
+      await recordAuditEvent({
+        eventType: AUDIT_EVENT_TYPES.AUTH_REGISTER,
+        userId: createdUser._id.toString(),
+        userRole: createdUser.role,
+        outcome: "success",
+        details: { method: "self_registration" },
+        request,
+      });
     } catch (error) {
       if (error.code !== 11000) {
         throw error;
       }
+      await recordAuditEvent({
+        eventType: AUDIT_EVENT_TYPES.AUTH_REGISTER,
+        userId: null,
+        userRole: null,
+        outcome: "failure",
+        details: { reason: "duplicate_email" },
+        request,
+      });
     }
 
     return Response.json(

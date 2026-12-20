@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth";
+import { AUDIT_EVENT_TYPES, recordAuditEvent } from "@/lib/auditLog";
 
 export const CSRF_COOKIE_NAME = "csrf_token";
 export const CSRF_HEADER_NAME = "x-csrf-token";
@@ -98,6 +99,25 @@ export function logAccessDenied(
     ip: sanitizeLogValue(rawIp, 64),
   };
   console.warn(JSON.stringify(entry));
+
+  // Persist access-denied events to MongoDB when running in Node.js API routes.
+  // Edge/proxy contexts where Mongoose is unavailable use the console fallback above.
+  if (typeof EdgeRuntime === "undefined") {
+    void recordAuditEvent({
+      eventType: AUDIT_EVENT_TYPES.ACCESS_DENIED,
+      userId: userId ?? null,
+      userRole: role ?? null,
+      resourceId: resourceId ?? null,
+      outcome: "failure",
+      details: {
+        status,
+        reason: entry.reason,
+        method: entry.method,
+        path: entry.path,
+      },
+      request,
+    });
+  }
 }
 
 export function verifySameOrigin(request) {

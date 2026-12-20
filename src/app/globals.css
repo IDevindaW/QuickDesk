@@ -189,3 +189,66 @@ button:disabled { cursor: wait; opacity: 0.68; }
   .row { align-items: flex-start; flex-direction: column; }
   .recovery-list { grid-template-columns: 1fr; }
 }
+
+/* Audit log viewer */
+.btn-link-secondary {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.btn-link-secondary:hover { background: rgba(255, 255, 255, 0.3); text-decoration: none; }
+button.secondary-outline {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+button.secondary-outline:hover { background: var(--border); }
+.audit-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.audit-table-wrap { overflow-x: auto; }
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.audit-table th, .audit-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.audit-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.audit-table .mono {
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.outcome-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.outcome-badge.ok { background: rgba(22, 163, 74, 0.15); color: #16a34a; }
+.outcome-badge.fail { background: rgba(220, 38, 38, 0.15); color: #dc2626; }
+.audit-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+@media (max-width: 768px) {
+  .audit-filters { grid-template-columns: 1fr; }
+}
