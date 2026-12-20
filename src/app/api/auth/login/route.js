@@ -244,7 +244,7 @@ export async function POST(request) {
       userId: user._id.toString(),
       userRole: user.role,
       outcome: "success",
-      details: { mfaUsed: user.mfaEnabled === true },
+      details: { secondFactorVerified: user.mfaEnabled === true },
       request,
     });
     return authResponse({ authenticated: true, message: "Logged in", role: user.role });

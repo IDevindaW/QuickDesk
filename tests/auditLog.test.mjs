@@ -17,6 +17,7 @@ const {
   recordAuditEvent,
   sanitizeDetails,
   sanitizeString,
+  scheduleAuditEvent,
 } = await import("../src/lib/auditLog.js");
 
 test("AUDIT_EVENT_TYPES covers all required R5 event categories", () => {
@@ -53,8 +54,10 @@ test("WEEKLY_REVIEW_EVENT_TYPES includes LOG-08 high-priority events", () => {
 test("sanitizeDetails strips sensitive keys such as passwords, tokens, and secrets", () => {
   const dirty = {
     reason: "invalid_credentials",
+    secondFactorVerified: true,
     password: "SuperSecretPassword123",
     mfaSecret: "JBSWY3DPEHPK3PXP",
+    mfaCode: "123456",
     otpCode: "123456",
     recoveryCode: "abcd1234",
     jwtToken: "eyJhbGciOiJIUzI1NiJ9.xxx.yyy",
@@ -65,10 +68,12 @@ test("sanitizeDetails strips sensitive keys such as passwords, tokens, and secre
 
   const clean = sanitizeDetails(dirty);
   assert.equal(clean.reason, "invalid_credentials");
+  assert.equal(clean.secondFactorVerified, true);
   assert.equal(clean.previousStatus, "open");
   assert.equal(clean.newStatus, "closed");
   assert.equal("password" in clean, false);
   assert.equal("mfaSecret" in clean, false);
+  assert.equal("mfaCode" in clean, false);
   assert.equal("otpCode" in clean, false);
   assert.equal("recoveryCode" in clean, false);
   assert.equal("jwtToken" in clean, false);
@@ -158,6 +163,15 @@ test("recordAuditEvent safely rejects invalid event types without throwing", asy
     outcome: "failure",
   });
   assert.deepEqual(result, { logged: false });
+});
+
+test("scheduleAuditEvent falls back safely outside a Next.js request scope", () => {
+  assert.doesNotThrow(() => {
+    scheduleAuditEvent({
+      eventType: "INVALID_TYPE",
+      outcome: "failure",
+    });
+  });
 });
 
 test("Audit log API route exposes only GET (no update/delete handlers)", () => {

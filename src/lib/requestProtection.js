@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth";
-import { AUDIT_EVENT_TYPES, recordAuditEvent } from "@/lib/auditLog";
+import { AUDIT_EVENT_TYPES, scheduleAuditEvent } from "@/lib/auditLog";
 
 export const CSRF_COOKIE_NAME = "csrf_token";
 export const CSRF_HEADER_NAME = "x-csrf-token";
@@ -103,7 +103,7 @@ export function logAccessDenied(
   // Persist access-denied events to MongoDB when running in Node.js API routes.
   // Edge/proxy contexts where Mongoose is unavailable use the console fallback above.
   if (typeof EdgeRuntime === "undefined") {
-    void recordAuditEvent({
+    scheduleAuditEvent({
       eventType: AUDIT_EVENT_TYPES.ACCESS_DENIED,
       userId: userId ?? null,
       userRole: role ?? null,

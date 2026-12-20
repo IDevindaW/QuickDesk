@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import mongoose from "mongoose";
+import { after } from "next/server.js";
 import { connectDB } from "./db.js";
 import AuditLog, { AUDIT_EVENT_TYPES_LIST } from "../models/AuditLog.js";
 
@@ -185,5 +186,21 @@ export async function recordAuditEvent({
       err?.message || "database error"
     );
     return { logged: false };
+  }
+}
+
+/**
+ * Schedules an audit event for synchronous hooks (e.g. R2/R4).
+ * Uses Next.js `after()` inside request scopes so Vercel serverless functions
+ * stay alive until the MongoDB write completes, falling back safely outside
+ * request scopes (e.g. unit tests or CLI scripts).
+ */
+export function scheduleAuditEvent(payload) {
+  try {
+    after(async () => {
+      await recordAuditEvent(payload);
+    });
+  } catch {
+    void recordAuditEvent(payload);
   }
 }

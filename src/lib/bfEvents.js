@@ -1,4 +1,4 @@
-import { AUDIT_EVENT_TYPES, recordAuditEvent, sanitizeString } from "@/lib/auditLog";
+import { AUDIT_EVENT_TYPES, sanitizeString, scheduleAuditEvent } from "@/lib/auditLog";
 
 const TYPE_MAP = {
   account_locked: AUDIT_EVENT_TYPES.ACCOUNT_LOCKED,
@@ -24,7 +24,7 @@ export function recordSecurityEvent(event = {}) {
       ? "success"
       : "failure";
 
-  void recordAuditEvent({
+  scheduleAuditEvent({
     eventType,
     userId: event.userId ?? null,
     userRole: event.type === "account_unlocked" && event.userId ? "admin" : null,
