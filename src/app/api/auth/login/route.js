@@ -9,12 +9,7 @@ import {
 } from "@/lib/auth";
 import { decryptSecret, verifyMFACode } from "@/lib/mfa";
 import { reserveMFAAttempt } from "@/lib/mfaAttempts";
-import {
-  rotateCsrfCookie,
-  parseJsonBody,
-  requireJsonContentType,
-} from "@/lib/requestProtection";
-import { validateLoginInput, isValidHex32 } from "@/lib/validation";
+import { rotateCsrfCookie } from "@/lib/requestProtection";
 
 export const runtime = "nodejs";
 
@@ -31,27 +26,29 @@ export async function POST(request) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
 
-    const contentTypeError = requireJsonContentType(request);
-    if (contentTypeError) return contentTypeError;
-
     // A new login must not inherit an older authenticated browser session.
     await clearSessionCookie();
 
-    const { body, errorResponse: bodyError } = await parseJsonBody(request);
-    if (bodyError) return bodyError;
-
-    const validation = validateLoginInput(body);
-    if (!validation.ok) {
-      return authResponse({ error: validation.error }, validation.status);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return authResponse({ error: "Invalid login details." }, 400);
     }
 
-    const {
-      email: cleanEmail,
-      password,
-      mfaCode,
-      recoveryCode,
-      adminEnrollmentCode,
-    } = validation.data;
+    const { email, password, mfaCode, recoveryCode, adminEnrollmentCode } = body;
+    if (typeof email !== "string" || typeof password !== "string") {
+      return authResponse({ error: "Email and password are required." }, 400);
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (
+      !cleanEmail ||
+      cleanEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
+      !password ||
+      Buffer.byteLength(password, "utf8") > 72
+    ) {
+      return authResponse({ error: "Invalid login details." }, 400);
+    }
 
     await connectDB();
     const user = await User.findOne({ email: cleanEmail }).select(
@@ -63,7 +60,7 @@ export async function POST(request) {
       password, user ? user.password : dummyHash
     );
     if (!user || !passwordMatches) {
-      return authResponse({ error: INVALID_CREDENTIALS }, 401);
+      return fail(INVALID_CREDENTIALS); // R2
     }
 
     // Admins cannot receive a normal session until MFA is enabled.
@@ -93,7 +90,7 @@ export async function POST(request) {
         !isValidHex32(adminEnrollmentCode) ||
         !(await bcrypt.compare(adminEnrollmentCode.toLowerCase(), user.adminEnrollmentHash))
       ) {
-        return authResponse({ error: "Invalid enrollment code." }, 401);
+        return fail("Invalid enrollment code."); // R2
       }
 
       const token = await createEnrollmentToken(
@@ -142,7 +139,7 @@ export async function POST(request) {
       };
 
       if (recoveryCode !== undefined) {
-        if (!isValidHex32(recoveryCode)) {
+        if (typeof recoveryCode !== "string" || !/^[a-f0-9]{32}$/i.test(recoveryCode)) {
           return authResponse({ error: INVALID_MFA }, 401);
         }
 
@@ -154,17 +151,17 @@ export async function POST(request) {
           }
         }
 
-        if (!matchedHash) return authResponse({ error: INVALID_MFA }, 401);
+        if (!matchedHash) return fail(INVALID_MFA); // R2
 
         const result = await User.updateOne(
           { ...filter, recoveryCodeHashes: matchedHash },
           { $pull: { recoveryCodeHashes: matchedHash } }
         );
-        if (result.modifiedCount !== 1) return authResponse({ error: INVALID_MFA }, 401);
+        if (result.modifiedCount !== 1) return fail(INVALID_MFA); // R2
       } else {
         const secret = decryptSecret(user.mfaSecret);
         const step = verifyMFACode(secret, user.email, mfaCode);
-        if (step === null) return authResponse({ error: INVALID_MFA }, 401);
+        if (step === null) return fail(INVALID_MFA); // R2
 
         // Only the current time step is valid, and each accepted step
         // can be used only once, including during parallel requests.
@@ -179,7 +176,7 @@ export async function POST(request) {
           { $set: { mfaLastUsedStep: step } }
         );
 
-        if (result.modifiedCount !== 1) return authResponse({ error: INVALID_MFA }, 401);
+        if (result.modifiedCount !== 1) return fail(INVALID_MFA); // R2
       }
     }
 
@@ -191,6 +188,9 @@ export async function POST(request) {
         { $set: { password: upgradedHash } }
       );
     }
+
+    // R2: full success (password and any required second factor): clear the counter (BF-05)
+    await resetFailures(cleanEmail);
 
     const token = await createToken({
       id: user._id.toString(),

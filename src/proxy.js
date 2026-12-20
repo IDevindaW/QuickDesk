@@ -20,8 +20,8 @@ export async function proxy(request) {
     }
   }
 
-  const isProtectedApi = pathname.startsWith("/api/tickets");
-  const isProtectedPage = pathname.startsWith("/dashboard");
+  const isProtectedApi = pathname.startsWith("/api/tickets") || pathname.startsWith("/api/admin");
+  const isProtectedPage = pathname.startsWith("/dashboard") || pathname.startsWith("/admin");
 
   if (!isProtectedApi && !isProtectedPage) {
     return NextResponse.next();
