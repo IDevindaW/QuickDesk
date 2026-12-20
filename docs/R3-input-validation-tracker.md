@@ -18,7 +18,7 @@
 | **IV-04** | Centralize and enforce approved enum lists (`priority`, `category`, `status`) | `[x] Done` | `src/lib/ticketConstants.js`, `src/lib/validation.js`, `Ticket.js`, `dashboard/page.js` |
 | **IV-05** | Reject DB query operators (`$*`) and unexpected structured objects | `[x] Done` | `src/lib/db.js`, `src/lib/validation.js`, `auth.js`, `mfaAttempts.js`, `login`, `mfa/*` |
 | **IV-06** | Strict 24-hex `ObjectId` format validation before DB queries | `[x] Done` | `src/lib/validation.js`, `tickets/[id]/route.js` |
-| **IV-07** | Reject or strip unknown/extra fields in body and query params | `[ ] Pending` | `src/lib/validation.js`, all `auth/*` & `tickets/*` routes |
+| **IV-07** | Reject or strip unknown/extra fields in body and query params | `[x] Done` | `src/lib/validation.js`, `tickets/[id]/route.js` |
 | **IV-08** | Safe, generic error responses (`try/catch`) with no internal detail leaks | `[ ] Pending` | `tickets/route.js`, `tickets/[id]/route.js`, `me/route.js`, `logout/route.js` |
 | **Tests** | Unit tests covering valid/invalid inputs, sizes, enums, IDs, operators & extra fields | `[~] In Progress` | `tests/validation.test.mjs`, `package.json` |
 
@@ -34,7 +34,7 @@
 | **IV-04** | Allowed `priority`, `category`, and `status` lists were duplicated across `Ticket.js`, routes, and `dashboard/page.js`; `validateCreateTicketInput` lacked explicit string checks before `Set.has` and lacked case-variant/status-update tests. | Extracted client/server-safe `src/lib/ticketConstants.js` (`TICKET_PRIORITIES`, `TICKET_CATEGORIES`, `TICKET_STATUSES`, length constants) imported without circular dependencies by `validation.js`, `Ticket.js`, and `dashboard/page.js`; enforced strict exact-case string checks on create and `PATCH` status updates. | `npm test` passed (28/28); `npm run lint` passed (0 errors); `npm run build` passed. |
 | **IV-05** | `db.js` lacked `sanitizeFilter: true`; `validation.js` did not recursively reject `$`/prototype keys; `GET /api/tickets?status[$ne]=x` passed (`200`); 5 auth/MFA files had legitimate `$ne`/`$gt`/`$lt`/`$lte` filters that `sanitizeFilter` would rewrite unless marked trusted. | Marked legitimate `$` filters with `mongoose.trusted(...)` across `login`, `mfa/setup`, `mfa/confirm`, `auth.js`, and `mfaAttempts.js`, enabled `mongoose.set("sanitizeFilter", true)` in `db.js`, added `hasUnsafeKeys` and operator query-param rejection (`400`) in `validation.js`. | `npm test` passed (30/30); `npm run lint` passed (0 errors); `npm run build` passed. |
 | **IV-06** | `tickets/[id]/route.js` used `mongoose.isValidObjectId(id)`, which accepts any 12-character non-hex string (e.g., `"abcdefghijkl"`). | Replaced with strict `typeof id === "string" && /^[a-f0-9]{24}$/i.test(id)` in `validateTicketId` (`400` on mismatch) and removed the `mongoose.isValidObjectId` fallback in `tickets/[id]/route.js`. | `npm test` passed (31/31); `npm run lint` passed (0 errors); `npm run build` passed. |
-| **IV-07** | Pending | Pending | Pending |
+| **IV-07** | Extra unknown body keys (e.g., `"role": "admin"`, `"status": "closed"`) and unexpected query params (e.g., `?status=closed`) were silently ignored instead of explicitly rejected. | Added strict allow-listed key checks (`hasUnexpectedKeys`) across all 6 body validators and rejected unexpected query parameters in `validateTicketQuery` (`400 Bad Request`). Verified all frontend pages send only allowed keys. | `npm test` passed (32/32); `npm run lint` passed (0 errors); `npm run build` passed. |
 | **IV-08** | Pending | Pending | Pending |
 
 ---

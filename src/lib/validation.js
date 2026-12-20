@@ -54,6 +54,23 @@ export function isPlainObject(value) {
 
 const UNSAFE_PROTO_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
+const LOGIN_ALLOWED_KEYS = new Set([
+  "email",
+  "password",
+  "mfaCode",
+  "recoveryCode",
+  "adminEnrollmentCode",
+]);
+const REGISTER_ALLOWED_KEYS = new Set(["name", "email", "password"]);
+const MFA_SETUP_ALLOWED_KEYS = new Set(["password"]);
+const MFA_CONFIRM_ALLOWED_KEYS = new Set(["code"]);
+const CREATE_TICKET_ALLOWED_KEYS = new Set(["title", "description", "priority", "category"]);
+const UPDATE_TICKET_ALLOWED_KEYS = new Set(["status"]);
+
+export function hasUnexpectedKeys(obj, allowedKeys) {
+  return Object.keys(obj).some((key) => !allowedKeys.has(key));
+}
+
 export function hasUnsafeKeys(value) {
   if (Array.isArray(value)) {
     return value.some((item) => hasUnsafeKeys(item));
@@ -75,6 +92,9 @@ export function hasUnsafeKeys(value) {
 export function validateLoginInput(body) {
   if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid login details." };
+  }
+  if (hasUnexpectedKeys(body, LOGIN_ALLOWED_KEYS)) {
+    return { ok: false, status: 400, error: "Unexpected field in request." };
   }
 
   const { email, password, mfaCode, recoveryCode, adminEnrollmentCode } = body;
@@ -137,6 +157,9 @@ export function validateRegisterInput(body) {
   if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid registration details." };
   }
+  if (hasUnexpectedKeys(body, REGISTER_ALLOWED_KEYS)) {
+    return { ok: false, status: 400, error: "Unexpected field in request." };
+  }
 
   const { name, email, password } = body;
   if (
@@ -180,6 +203,9 @@ export function validateMfaSetupInput(body) {
   if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid credentials." };
   }
+  if (hasUnexpectedKeys(body, MFA_SETUP_ALLOWED_KEYS)) {
+    return { ok: false, status: 400, error: "Unexpected field in request." };
+  }
 
   const { password } = body;
   if (
@@ -197,6 +223,9 @@ export function validateMfaConfirmInput(body) {
   if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Enter a valid six-digit code." };
   }
+  if (hasUnexpectedKeys(body, MFA_CONFIRM_ALLOWED_KEYS)) {
+    return { ok: false, status: 400, error: "Unexpected field in request." };
+  }
 
   const { code } = body;
   if (typeof code !== "string" || !TOTP_CODE_REGEX.test(code)) {
@@ -209,6 +238,9 @@ export function validateMfaConfirmInput(body) {
 export function validateCreateTicketInput(body) {
   if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid JSON payload" };
+  }
+  if (hasUnexpectedKeys(body, CREATE_TICKET_ALLOWED_KEYS)) {
+    return { ok: false, status: 400, error: "Unexpected field in request" };
   }
 
   const { title, description, priority, category } = body;
@@ -272,6 +304,9 @@ export function validateUpdateTicketInput(body) {
   if (!isPlainObject(body) || hasUnsafeKeys(body)) {
     return { ok: false, status: 400, error: "Invalid JSON payload" };
   }
+  if (hasUnexpectedKeys(body, UPDATE_TICKET_ALLOWED_KEYS)) {
+    return { ok: false, status: 400, error: "Unexpected field in request" };
+  }
 
   const { status } = body;
   if (typeof status !== "string" || !ALLOWED_STATUSES.has(status)) {
@@ -306,6 +341,9 @@ export function validateTicketQuery(searchParams) {
     ) {
       return { ok: false, status: 400, error: "Invalid query parameters" };
     }
+  }
+  if (keys.length > 0) {
+    return { ok: false, status: 400, error: "Unexpected query parameters" };
   }
   return { ok: true, data: {} };
 }

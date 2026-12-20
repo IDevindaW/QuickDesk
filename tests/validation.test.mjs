@@ -294,3 +294,58 @@ test("IV-06: validateTicketId enforces strict 24-hex ObjectId format and rejects
     assert.equal(res.status, 400);
   }
 });
+
+test("IV-07: rejects unknown/extra fields in bodies and unexpected query parameters with 400", () => {
+  const regExtra = validateRegisterInput({
+    name: "Jane Doe",
+    email: "jane@example.com",
+    password: "HarborTrail279",
+    role: "admin",
+  });
+  assert.equal(regExtra.ok, false);
+  assert.equal(regExtra.status, 400);
+
+  const loginExtra = validateLoginInput({
+    email: "jane@example.com",
+    password: "HarborTrail279",
+    isAdmin: true,
+  });
+  assert.equal(loginExtra.ok, false);
+  assert.equal(loginExtra.status, 400);
+
+  const mfaSetupExtra = validateMfaSetupInput({
+    password: "HarborTrail279",
+    role: "admin",
+  });
+  assert.equal(mfaSetupExtra.ok, false);
+  assert.equal(mfaSetupExtra.status, 400);
+
+  const mfaConfirmExtra = validateMfaConfirmInput({
+    code: "123456",
+    bypass: true,
+  });
+  assert.equal(mfaConfirmExtra.ok, false);
+  assert.equal(mfaConfirmExtra.status, 400);
+
+  const ticketExtra = validateCreateTicketInput({
+    title: "Printer offline",
+    description: "Floor 2 printer unreachable",
+    status: "closed",
+    createdBy: "000000000000000000000000",
+    createdByName: "SomeoneElse",
+  });
+  assert.equal(ticketExtra.ok, false);
+  assert.equal(ticketExtra.status, 400);
+
+  const patchExtra = validateUpdateTicketInput({
+    status: "closed",
+    title: "Tampered",
+  });
+  assert.equal(patchExtra.ok, false);
+  assert.equal(patchExtra.status, 400);
+
+  assert.equal(validateTicketQuery(new URLSearchParams("")).ok, true);
+  const extraQuery = validateTicketQuery(new URLSearchParams("status=closed"));
+  assert.equal(extraQuery.ok, false);
+  assert.equal(extraQuery.status, 400);
+});

@@ -10,6 +10,7 @@ import {
 } from "@/lib/requestProtection";
 import {
   validateTicketId as validateIdParam,
+  validateTicketQuery,
   validateUpdateTicketInput,
 } from "@/lib/validation";
 
@@ -24,6 +25,11 @@ function validateTicketId(id) {
 export async function GET(request, { params }) {
   const { session, errorResponse } = await requireAuth(request);
   if (errorResponse) return errorResponse;
+
+  const queryValidation = validateTicketQuery(request.nextUrl?.searchParams);
+  if (!queryValidation.ok) {
+    return noStoreJson({ error: queryValidation.error }, { status: queryValidation.status });
+  }
 
   const { id } = await params;
   const idError = validateTicketId(id);
