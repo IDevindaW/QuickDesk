@@ -9,7 +9,16 @@ import {
 } from "@/lib/auth";
 import { decryptSecret, verifyMFACode } from "@/lib/mfa";
 import { reserveMFAAttempt } from "@/lib/mfaAttempts";
-import { rotateCsrfCookie } from "@/lib/requestProtection";
+import {
+  rotateCsrfCookie,
+  parseJsonBody,
+  requireJsonContentType,
+} from "@/lib/requestProtection";
+import { validateLoginInput, isValidHex32 } from "@/lib/validation";
+import { AUDIT_EVENT_TYPES, recordAuditEvent } from "@/lib/auditLog";
+import {
+  getClientIp, checkRateLimit, checkLock, recordFailure, resetFailures, blockedResponse,
+} from "@/lib/bruteForce";
 
 export const runtime = "nodejs";
 
@@ -26,29 +35,60 @@ export async function POST(request) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
 
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return contentTypeError;
+
+    // R2: share the IP limit with registration before parsing the body (BF-02)
+    const ip = getClientIp(request);
+    const limit = await checkRateLimit(request);
+    if (limit.blocked) return blockedResponse(limit.retryAfter);
+
     // A new login must not inherit an older authenticated browser session.
     await clearSessionCookie();
 
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return authResponse({ error: "Invalid login details." }, 400);
+    const { body, errorResponse: bodyError } = await parseJsonBody(request);
+    if (bodyError) return bodyError;
+
+    const validation = validateLoginInput(body);
+    if (!validation.ok) {
+      return authResponse({ error: validation.error }, validation.status);
     }
 
-    const { email, password, mfaCode, recoveryCode, adminEnrollmentCode } = body;
-    if (typeof email !== "string" || typeof password !== "string") {
-      return authResponse({ error: "Email and password are required." }, 400);
+    const {
+      email: cleanEmail,
+      password,
+      mfaCode,
+      recoveryCode,
+      adminEnrollmentCode,
+    } = validation.data;
+
+    // R2: refuse locked emails before checking the password (BF-01, BF-04, BF-06)
+    const lock = await checkLock(cleanEmail);
+    if (lock.locked) {
+      await recordAuditEvent({
+        eventType: AUDIT_EVENT_TYPES.AUTH_LOGIN_FAILURE,
+        userId: null,
+        userRole: null,
+        outcome: "failure",
+        details: { reason: "account_locked" },
+        request,
+      });
+      return blockedResponse(lock.retryAfter);
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (
-      !cleanEmail ||
-      cleanEmail.length > 254 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
-      !password ||
-      Buffer.byteLength(password, "utf8") > 72
-    ) {
-      return authResponse({ error: "Invalid login details." }, 400);
-    }
+    // R2: every failed sign-in step counts toward the lockout (BF-01)
+    const fail = async (message, reason = "invalid_credentials", targetUser = null) => {
+      await recordFailure(cleanEmail, ip);
+      await recordAuditEvent({
+        eventType: AUDIT_EVENT_TYPES.AUTH_LOGIN_FAILURE,
+        userId: targetUser?._id?.toString() ?? null,
+        userRole: targetUser?.role ?? null,
+        outcome: "failure",
+        details: { reason },
+        request,
+      });
+      return authResponse({ error: message }, 401);
+    };
 
     await connectDB();
     const user = await User.findOne({ email: cleanEmail }).select(
@@ -60,7 +100,7 @@ export async function POST(request) {
       password, user ? user.password : dummyHash
     );
     if (!user || !passwordMatches) {
-      return fail(INVALID_CREDENTIALS); // R2
+      return fail(INVALID_CREDENTIALS, "invalid_credentials", user || null); // R2
     }
 
     // Admins cannot receive a normal session until MFA is enabled.
@@ -90,7 +130,7 @@ export async function POST(request) {
         !isValidHex32(adminEnrollmentCode) ||
         !(await bcrypt.compare(adminEnrollmentCode.toLowerCase(), user.adminEnrollmentHash))
       ) {
-        return fail("Invalid enrollment code."); // R2
+        return fail("Invalid enrollment code.", "invalid_enrollment_code", user); // R2
       }
 
       const token = await createEnrollmentToken(
@@ -139,8 +179,8 @@ export async function POST(request) {
       };
 
       if (recoveryCode !== undefined) {
-        if (typeof recoveryCode !== "string" || !/^[a-f0-9]{32}$/i.test(recoveryCode)) {
-          return authResponse({ error: INVALID_MFA }, 401);
+        if (!isValidHex32(recoveryCode)) {
+          return fail(INVALID_MFA, "invalid_recovery_code_format", user); // R2
         }
 
         let matchedHash = null;
@@ -151,17 +191,17 @@ export async function POST(request) {
           }
         }
 
-        if (!matchedHash) return fail(INVALID_MFA); // R2
+        if (!matchedHash) return fail(INVALID_MFA, "invalid_recovery_code", user); // R2
 
         const result = await User.updateOne(
           { ...filter, recoveryCodeHashes: matchedHash },
           { $pull: { recoveryCodeHashes: matchedHash } }
         );
-        if (result.modifiedCount !== 1) return fail(INVALID_MFA); // R2
+        if (result.modifiedCount !== 1) return fail(INVALID_MFA, "recovery_code_already_used", user); // R2
       } else {
         const secret = decryptSecret(user.mfaSecret);
         const step = verifyMFACode(secret, user.email, mfaCode);
-        if (step === null) return fail(INVALID_MFA); // R2
+        if (step === null) return fail(INVALID_MFA, "invalid_mfa_code", user); // R2
 
         // Only the current time step is valid, and each accepted step
         // can be used only once, including during parallel requests.
@@ -176,7 +216,7 @@ export async function POST(request) {
           { $set: { mfaLastUsedStep: step } }
         );
 
-        if (result.modifiedCount !== 1) return fail(INVALID_MFA); // R2
+        if (result.modifiedCount !== 1) return fail(INVALID_MFA, "mfa_code_replayed", user); // R2
       }
     }
 
@@ -201,6 +241,14 @@ export async function POST(request) {
 
     await setSessionCookie(token);
     await rotateCsrfCookie();
+    await recordAuditEvent({
+      eventType: AUDIT_EVENT_TYPES.AUTH_LOGIN_SUCCESS,
+      userId: user._id.toString(),
+      userRole: user.role,
+      outcome: "success",
+      details: { secondFactorVerified: user.mfaEnabled === true },
+      request,
+    });
     return authResponse({ authenticated: true, message: "Logged in", role: user.role });
   } catch {
     return authResponse({ error: "Unable to process login." }, 500);

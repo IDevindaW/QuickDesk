@@ -1,5 +1,6 @@
 import { connectDB } from "@/lib/db";
 import Ticket from "@/models/Ticket";
+import { AUDIT_EVENT_TYPES, recordAuditEvent } from "@/lib/auditLog";
 import {
   logAccessDenied,
   noStoreJson,
@@ -87,12 +88,29 @@ export async function PATCH(request, { params }) {
     const { status } = validation.data;
 
     await connectDB();
+    const existing = await Ticket.findById(id).select("status");
+    if (!existing) return noStoreJson({ error: "Not found" }, { status: 404 });
+
     const ticket = await Ticket.findByIdAndUpdate(
       id,
       { status },
       { new: true, runValidators: true }
     );
     if (!ticket) return noStoreJson({ error: "Not found" }, { status: 404 });
+
+    await recordAuditEvent({
+      eventType: AUDIT_EVENT_TYPES.TICKET_STATUS_CHANGED,
+      userId: session.id,
+      userRole: session.role,
+      resourceId: ticket._id.toString(),
+      outcome: "success",
+      details: {
+        previousStatus: existing.status,
+        newStatus: ticket.status,
+      },
+      request,
+    });
+
     return noStoreJson(ticket);
   } catch (error) {
     return safeErrorResponse(error);
@@ -120,6 +138,21 @@ export async function DELETE(request, { params }) {
     await connectDB();
     const ticket = await Ticket.findByIdAndDelete(id);
     if (!ticket) return noStoreJson({ error: "Not found" }, { status: 404 });
+
+    await recordAuditEvent({
+      eventType: AUDIT_EVENT_TYPES.TICKET_DELETED,
+      userId: session.id,
+      userRole: session.role,
+      resourceId: ticket._id.toString(),
+      outcome: "success",
+      details: {
+        previousStatus: ticket.status,
+        priority: ticket.priority,
+        category: ticket.category,
+      },
+      request,
+    });
+
     return noStoreJson({ message: "Deleted" });
   } catch (error) {
     return safeErrorResponse(error);

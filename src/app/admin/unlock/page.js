@@ -30,7 +30,7 @@ export default function UnlockAccount() {
   return (
     <div className="card auth-panel">
       <h1>Unlock account</h1>
-      <p className="auth-intro">Check the user's identity before unlocking.</p>
+      <p className="auth-intro">Check the user&apos;s identity before unlocking.</p>
       <form onSubmit={handleSubmit}>
         <label className="field-label" htmlFor="unlock-email">User email</label>
         <input id="unlock-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
