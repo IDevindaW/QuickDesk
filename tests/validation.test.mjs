@@ -10,6 +10,7 @@ import {
   validateUpdateTicketInput,
   validateTicketId,
   validateTicketQuery,
+  classifySafeError,
   isJsonContentType,
   hasUnsafeKeys,
   USER_NAME_MAX_LENGTH,
@@ -348,4 +349,25 @@ test("IV-07: rejects unknown/extra fields in bodies and unexpected query paramet
   const extraQuery = validateTicketQuery(new URLSearchParams("status=closed"));
   assert.equal(extraQuery.ok, false);
   assert.equal(extraQuery.status, 400);
+});
+
+test("IV-08: classifySafeError returns generic messages without leaking DB details, stack traces, or paths", () => {
+  const valErr = Object.assign(new Error("Ticket validation failed: title: Path `title` is longer than 100"), {
+    name: "ValidationError",
+  });
+  assert.deepEqual(classifySafeError(valErr), { status: 400, error: "Invalid request data." });
+
+  const castErr = Object.assign(new Error("Cast to ObjectId failed at C:\\Pasindi\\projects\\QuickDesk\\src\\app\\api\\tickets\\[id]\\route.js"), {
+    name: "CastError",
+  });
+  assert.deepEqual(classifySafeError(castErr), { status: 400, error: "Invalid request data." });
+
+  const dbErr = new Error("MongoServerSelectionError: mongodb://user:secret@cluster0.mongodb.net at C:\\Pasindi\\projects\\QuickDesk\\src\\lib\\db.js:12");
+  const safeDb = classifySafeError(dbErr);
+  assert.equal(safeDb.status, 500);
+  assert.equal(safeDb.error, "Unable to process request.");
+  assert.equal(safeDb.error.includes("mongodb://"), false);
+  assert.equal(safeDb.error.includes("Pasindi"), false);
+
+  assert.deepEqual(classifySafeError(null), { status: 500, error: "Unable to process request." });
 });

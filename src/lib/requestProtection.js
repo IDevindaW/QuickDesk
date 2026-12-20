@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { getSession } from "@/lib/auth";
-import { isJsonContentType } from "@/lib/validation";
+import { classifySafeError, isJsonContentType } from "@/lib/validation";
 
 export const CSRF_COOKIE_NAME = "csrf_token";
 export const CSRF_HEADER_NAME = "x-csrf-token";
@@ -184,6 +184,11 @@ export async function parseJsonBody(request) {
   } catch {
     return { errorResponse: noStoreJson({ error: "Malformed JSON payload" }, { status: 400 }) };
   }
+}
+
+export function safeErrorResponse(error) {
+  const { status, error: message } = classifySafeError(error);
+  return noStoreJson({ error: message }, { status });
 }
 
 export async function requireAuth(request) {

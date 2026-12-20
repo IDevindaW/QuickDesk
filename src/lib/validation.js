@@ -351,3 +351,11 @@ export function validateTicketQuery(searchParams) {
 export function isValidHex32(value) {
   return typeof value === "string" && HEX_32_REGEX.test(value);
 }
+
+export function classifySafeError(error) {
+  const name = error && typeof error === "object" ? error.name : "";
+  if (name === "ValidationError" || name === "CastError") {
+    return { status: 400, error: "Invalid request data." };
+  }
+  return { status: 500, error: "Unable to process request." };
+}
