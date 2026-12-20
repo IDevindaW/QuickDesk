@@ -9,6 +9,10 @@ import {
 import { decryptSecret, verifyMFACode } from "@/lib/mfa";
 import { reserveMFAAttempt } from "@/lib/mfaAttempts";
 import { rotateCsrfCookie } from "@/lib/requestProtection";
+// R2: brute-force protection helpers
+import {
+  getClientIp, checkRateLimit, checkLock, recordFailure, resetFailures, blockedResponse,
+} from "@/lib/bruteForce";
 
 export const runtime = "nodejs";
 
@@ -24,6 +28,11 @@ export async function POST(request) {
     if (!hasAllowedOrigin(request)) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
+
+    // R2: rate limit by client IP before doing any other work (BF-02)
+    const ip = getClientIp(request);
+    const limit = await checkRateLimit(request);
+    if (limit.blocked) return blockedResponse(limit.retryAfter);
 
     // A new login must not inherit an older authenticated browser session.
     await clearSessionCookie();
@@ -49,6 +58,16 @@ export async function POST(request) {
       return authResponse({ error: "Invalid login details." }, 400);
     }
 
+    // R2: refuse locked emails before checking the password (BF-01, BF-04, BF-06)
+    const lock = await checkLock(cleanEmail);
+    if (lock.locked) return blockedResponse(lock.retryAfter);
+
+    // R2: every failed sign-in step counts toward the lockout (BF-01)
+    const fail = async (message) => {
+      await recordFailure(cleanEmail, ip);
+      return authResponse({ error: message }, 401);
+    };
+
     await connectDB();
     const user = await User.findOne({ email: cleanEmail }).select(
       "+mfaSecret +recoveryCodeHashes +mfaLastUsedStep " +
@@ -59,7 +78,7 @@ export async function POST(request) {
       password, user ? user.password : dummyHash
     );
     if (!user || !passwordMatches) {
-      return authResponse({ error: INVALID_CREDENTIALS }, 401);
+      return fail(INVALID_CREDENTIALS); // R2
     }
 
     // Admins cannot receive a normal session until MFA is enabled.
@@ -90,7 +109,7 @@ export async function POST(request) {
         !/^[a-f0-9]{32}$/i.test(adminEnrollmentCode) ||
         !(await bcrypt.compare(adminEnrollmentCode.toLowerCase(), user.adminEnrollmentHash))
       ) {
-        return authResponse({ error: "Invalid enrollment code." }, 401);
+        return fail("Invalid enrollment code."); // R2
       }
 
       const token = await createEnrollmentToken(
@@ -140,7 +159,7 @@ export async function POST(request) {
 
       if (recoveryCode !== undefined) {
         if (typeof recoveryCode !== "string" || !/^[a-f0-9]{32}$/i.test(recoveryCode)) {
-          return authResponse({ error: INVALID_MFA }, 401);
+          return fail(INVALID_MFA); // R2
         }
 
         let matchedHash = null;
@@ -151,17 +170,17 @@ export async function POST(request) {
           }
         }
 
-        if (!matchedHash) return authResponse({ error: INVALID_MFA }, 401);
+        if (!matchedHash) return fail(INVALID_MFA); // R2
 
         const result = await User.updateOne(
           { ...filter, recoveryCodeHashes: matchedHash },
           { $pull: { recoveryCodeHashes: matchedHash } }
         );
-        if (result.modifiedCount !== 1) return authResponse({ error: INVALID_MFA }, 401);
+        if (result.modifiedCount !== 1) return fail(INVALID_MFA); // R2
       } else {
         const secret = decryptSecret(user.mfaSecret);
         const step = verifyMFACode(secret, user.email, mfaCode);
-        if (step === null) return authResponse({ error: INVALID_MFA }, 401);
+        if (step === null) return fail(INVALID_MFA); // R2
 
         // Only the current time step is valid, and each accepted step
         // can be used only once, including during parallel requests.
@@ -176,7 +195,7 @@ export async function POST(request) {
           { $set: { mfaLastUsedStep: step } }
         );
 
-        if (result.modifiedCount !== 1) return authResponse({ error: INVALID_MFA }, 401);
+        if (result.modifiedCount !== 1) return fail(INVALID_MFA); // R2
       }
     }
 
@@ -188,6 +207,9 @@ export async function POST(request) {
         { $set: { password: upgradedHash } }
       );
     }
+
+    // R2: full success (password and any required second factor): clear the counter (BF-05)
+    await resetFailures(cleanEmail);
 
     const token = await createToken({
       id: user._id.toString(),
