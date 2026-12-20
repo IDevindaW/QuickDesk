@@ -1,5 +1,6 @@
 import { connectDB } from "@/lib/db";
 import Ticket from "@/models/Ticket";
+import { AUDIT_EVENT_TYPES, recordAuditEvent } from "@/lib/auditLog";
 import {
   noStoreJson,
   parseJsonBody,
@@ -58,5 +59,20 @@ export async function POST(request) {
     createdBy: session.id,
     createdByName: session.name,
   });
+
+  await recordAuditEvent({
+    eventType: AUDIT_EVENT_TYPES.TICKET_CREATED,
+    userId: session.id,
+    userRole: session.role,
+    resourceId: ticket._id.toString(),
+    outcome: "success",
+    details: {
+      priority: ticket.priority,
+      category: ticket.category,
+      status: ticket.status,
+    },
+    request,
+  });
+
   return noStoreJson(ticket, { status: 201 });
 }

@@ -189,6 +189,26 @@ export default function Dashboard() {
             flexWrap: "wrap",
           }}
         >
+          {/* Admin-only security links */}
+          {user.role === "admin" && (
+            <>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => router.push("/admin/audit-logs")}
+              >
+                Audit Logs
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => router.push("/admin/unlock")}
+              >
+                Unlock Account
+              </button>
+            </>
+          )}
+
           {/* Optional MFA setup for regular users */}
           {user.role === "user" && user.mfaEnabled === false && (
             <button

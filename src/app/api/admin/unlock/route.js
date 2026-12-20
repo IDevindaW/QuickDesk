@@ -1,7 +1,7 @@
 import {
   noStoreJson, parseJsonBody, protectMutationRequest, requireAuth, requireRole,
 } from "@/lib/requestProtection";
-import { normaliseEmail, unlockAccount } from "@/lib/bruteForce";
+import { getClientIp, normaliseEmail, unlockAccount } from "@/lib/bruteForce";
 import { recordSecurityEvent } from "@/lib/bfEvents";
 
 export async function POST(request) {
@@ -20,6 +20,7 @@ export async function POST(request) {
   const removed = await unlockAccount(email);
   recordSecurityEvent({
     type: "account_unlocked", userId: session.id, email,
+    ip: getClientIp(request),
     outcome: removed ? "unlocked" : "no_lock", detail: "by administrator",
   });
   return noStoreJson({ message: removed ? "Account unlocked" : "No active lock found for that email" });
