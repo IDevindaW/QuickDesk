@@ -8,6 +8,7 @@ import {
 } from "./ticketConstants.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i;
 const HEX_32_REGEX = /^[a-f0-9]{32}$/i;
 const TOTP_CODE_REGEX = /^\d{6}$/;
 
@@ -280,8 +281,8 @@ export function validateUpdateTicketInput(body) {
   return { ok: true, data: { status } };
 }
 
-export function validateTicketId(id, isMongooseId) {
-  if (!id || (typeof isMongooseId === "function" && !isMongooseId(id))) {
+export function validateTicketId(id) {
+  if (typeof id !== "string" || !OBJECT_ID_REGEX.test(id)) {
     return { ok: false, status: 400, error: "Invalid ticket ID" };
   }
   return { ok: true, data: id };

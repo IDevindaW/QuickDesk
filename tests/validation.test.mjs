@@ -8,6 +8,7 @@ import {
   validateMfaConfirmInput,
   validateCreateTicketInput,
   validateUpdateTicketInput,
+  validateTicketId,
   validateTicketQuery,
   isJsonContentType,
   hasUnsafeKeys,
@@ -269,4 +270,27 @@ test("IV-05: mongoose.trusted preserves legitimate MFA/rate-limit filters when s
   assert.equal(filter.adminEnrollmentExpiresAt.$eq, undefined);
   assert.equal(filter.$or[1].mfaAttemptWindowUntil.$lte, now);
   assert.equal(filter.$or[1].mfaAttemptWindowUntil.$eq, undefined);
+});
+
+test("IV-06: validateTicketId enforces strict 24-hex ObjectId format and rejects 12-char strings", () => {
+  assert.equal(validateTicketId("6b07dd56182c62c7abc4259e").ok, true);
+  assert.equal(validateTicketId("6B07DD56182C62C7ABC4259E").ok, true);
+
+  for (const badId of [
+    "abc",
+    "abcdefghijkl",
+    "6b07dd56182c62c7abc4259",
+    "6b07dd56182c62c7abc4259ea",
+    "zzzzzzzzzzzzzzzzzzzzzzzz",
+    "6b07dd56182c62c7abc4259e ",
+    "",
+    null,
+    undefined,
+    123456,
+    {},
+  ]) {
+    const res = validateTicketId(badId);
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 400);
+  }
 });

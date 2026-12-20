@@ -1,4 +1,3 @@
-import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import Ticket from "@/models/Ticket";
 import {
@@ -15,7 +14,7 @@ import {
 } from "@/lib/validation";
 
 function validateTicketId(id) {
-  const result = validateIdParam(id, mongoose.isValidObjectId);
+  const result = validateIdParam(id);
   if (!result.ok) {
     return noStoreJson({ error: result.error }, { status: result.status });
   }
