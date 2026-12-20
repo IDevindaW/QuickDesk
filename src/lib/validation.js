@@ -7,7 +7,7 @@ import {
   TICKET_DESCRIPTION_MAX_LENGTH,
 } from "./ticketConstants.js";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i;
 const HEX_32_REGEX = /^[a-f0-9]{32}$/i;
 const TOTP_CODE_REGEX = /^\d{6}$/;

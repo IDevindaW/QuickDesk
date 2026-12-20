@@ -44,6 +44,15 @@ test("IV-01: validateRegisterInput enforces shared email, name, and R1 password 
 
   assert.equal(validateRegisterInput({ name: "   ", email: "a@b.com", password: "HarborTrail279" }).ok, false);
   assert.equal(validateRegisterInput({ name: "Jane", email: "bad", password: "HarborTrail279" }).ok, false);
+  assert.equal(validateRegisterInput({ name: "Jane", email: "a@b..com", password: "HarborTrail279" }).ok, false);
+  assert.equal(
+    validateLoginInput({ email: "a@" + "b.".repeat(100), password: "HarborTrail279" }).ok,
+    false
+  );
+  assert.equal(
+    validateLoginInput({ email: "a@" + "b.".repeat(100) + "!", password: "HarborTrail279" }).ok,
+    false
+  );
 });
 
 test("IV-01: validateMfaSetupInput and validateMfaConfirmInput validate MFA payloads", () => {
