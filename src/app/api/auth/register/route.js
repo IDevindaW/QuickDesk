@@ -1,9 +1,10 @@
-
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { validatePassword } from "@/lib/passwordPolicy";
 import { hasAllowedOrigin, authResponse } from "@/lib/auth";
+// R2: rate limiting helpers
+import { checkRateLimit, blockedResponse } from "@/lib/bruteForce";
 
 const registrationMessage =
   "Registration request processed. You may proceed to login.";
@@ -14,13 +15,13 @@ export async function POST(request) {
       return authResponse({ error: "Request not allowed." }, 403);
     }
 
+    // R2: rate limit registration with the same per-IP limit as login (BF-02)
+    const limit = await checkRateLimit(request);
+    if (limit.blocked) return blockedResponse(limit.retryAfter);
+
     const body = await request.json().catch(() => null);
 
-   if (
-  !body ||
-  typeof body !== "object" ||
-  Array.isArray(body)
-) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       return Response.json(
         { error: "Invalid registration details." },
         { status: 400 }
