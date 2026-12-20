@@ -1,20 +1,96 @@
+
 import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
+import { validatePassword } from "@/lib/passwordPolicy";
+import { hasAllowedOrigin, authResponse } from "@/lib/auth";
+
+const registrationMessage =
+  "Registration request processed. You may proceed to login.";
 
 export async function POST(request) {
-  const { name, email, password } = await request.json();
-  if (!name || !email || !password) {
-    return Response.json({ error: "All fields are required" }, { status: 400 });
-  }
+  try {
+    if (!hasAllowedOrigin(request)) {
+      return authResponse({ error: "Request not allowed." }, 403);
+    }
 
-  await connectDB();
-  const existing = await User.findOne({ email });
-  if (existing) {
-    return Response.json({ error: "Email already registered" }, { status: 409 });
-  }
+    const body = await request.json().catch(() => null);
 
-  const hashed = await bcrypt.hash(password, 10);
-  await User.create({ name, email, password: hashed });
-  return Response.json({ message: "Registered successfully" }, { status: 201 });
+   if (
+  !body ||
+  typeof body !== "object" ||
+  Array.isArray(body)
+) {
+      return Response.json(
+        { error: "Invalid registration details." },
+        { status: 400 }
+      );
+    }
+
+    const { name, email, password } = body;
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string"
+    ) {
+      return Response.json(
+        { error: "All fields are required." },
+        { status: 400 }
+      );
+    }
+
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (
+      !cleanName ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
+    ) {
+      return Response.json(
+        { error: "Invalid registration details." },
+        { status: 400 }
+      );
+    }
+
+    const passwordError = validatePassword(
+      password,
+      cleanName,
+      cleanEmail
+    );
+
+    if (passwordError) {
+      return Response.json(
+        { error: passwordError },
+        { status: 400 }
+      );
+    }
+
+    await connectDB();
+
+    const hashed = await bcrypt.hash(password, 12);
+
+    try {
+      await User.create({
+        name: cleanName,
+        email: cleanEmail,
+        password: hashed,
+        role: "user",
+      });
+    } catch (error) {
+      if (error.code !== 11000) {
+        throw error;
+      }
+    }
+
+    return Response.json(
+      { message: registrationMessage },
+      { status: 200 }
+    );
+  } catch {
+    return Response.json(
+      { error: "Unable to process registration." },
+      { status: 500 }
+    );
+  }
 }
