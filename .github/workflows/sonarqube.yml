@@ -5,7 +5,7 @@ on:
     branches: [development, main]
     types: [opened, synchronize, reopened]
   push:
-    branches: [main]
+    branches: [development, main]
   workflow_dispatch:
 
 permissions:
@@ -20,24 +20,29 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
+
       - run: npm ci
       - run: npm run lint
+
       # Include the R5 audit suite, which the current npm test script omits.
       - run: node --test tests/*.test.mjs
 
   sonar:
     name: SonarQube and Quality Gate
-    # Free plan: main and internal PRs targeting main. Never pass the token to fork PRs.
+    # Run on main and development. Never authenticate fork PRs.
     if: >-
       (github.event_name == 'pull_request' &&
-       github.base_ref == 'main' &&
+       contains(fromJSON('["main","development"]'), github.base_ref) &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.actor != 'dependabot[bot]') ||
-      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
+      (github.event_name == 'push' &&
+       contains(fromJSON('["refs/heads/main","refs/heads/development"]'), github.ref)) ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
